@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Byte - music by Apurba Laskar">
+  <meta name="theme-color" content="#0B0B0D">
+  <meta name="color-scheme" content="dark light">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="msapplication-tap-highlight" content="no">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Byte">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preload" as="image" href="icons/Icon-192.png">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://ymnmrxgbjgvtavzyohdp.supabase.co" crossorigin>
+  <title>Byte</title>
+  <style>
+    /* App behaviour, not a web page (Apu: zoom mat karne dena, ekdam
+       music app ki tarah behave kare): no pinch/double-tap zoom, no
+       rubber-band scroll, no tap flash/callout, no text auto-inflation. */
+    html, body { margin: 0; height: 100%; background: #0B0B0D; overscroll-behavior: none;
+      touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+    body { position: fixed; inset: 0; overflow: hidden; }
+    /* iOS Safari zooms into any focused input under 16px; Flutter's
+       hidden editing input included. 16px keeps the layout still. */
+    input, textarea, select { font-size: 16px !important; }
+    #byte-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 22px; background: radial-gradient(120% 80% at 50% 20%, #2a0a14 0%, #0B0B0D 60%); color: #fff;
+      font: 600 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; transition: opacity .35s ease; will-change: opacity; -webkit-user-select: none; user-select: none; z-index: 10; }
+    #byte-splash img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 18px 50px rgba(240, 24, 72, .35); animation: byte-pulse 1.6s ease-in-out infinite; }
+    #byte-splash .name { font-size: 26px; font-weight: 800; letter-spacing: .5px; }
+    #byte-splash .bar { width: 120px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+    #byte-splash .bar i { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, #F01848, #FF6B6B); border-radius: 3px; animation: byte-load 1.1s ease-in-out infinite; }
+    #byte-splash .by { position: absolute; bottom: 28px; font-weight: 500; font-size: 12px; color: rgba(255,255,255,.45); }
+    #byte-splash.done { opacity: 0; pointer-events: none; }
+    @keyframes byte-pulse { 50% { transform: scale(1.04); } }
+    @keyframes byte-load { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { #byte-splash img, #byte-splash .bar i { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="byte-splash" aria-label="Byte is loading">
+    <img src="icons/Icon-192.png" alt="">
+    <div class="name">Byte</div>
+    <div class="bar"><i></i></div>
+    <div class="by">© 2026 Apurba Laskar</div>
+  </div>
+  <noscript>Byte needs JavaScript turned on.</noscript>
+  <script>
+    // iOS Safari ignores user-scalable=no for pinch; block its gesture
+    // events so the app never zooms like a web page.
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
+    });
+    document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+    // Desktop trackpad pinch arrives as ctrl+wheel and zooms the page;
+    // Byte is an app, it never zooms. Plain wheel scrolling is untouched.
+    document.addEventListener('wheel', function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  </script>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      window.__byteFirstFrame = performance.now();
+      var s = document.getElementById('byte-splash');
+      if (s) { s.classList.add('done'); setTimeout(function () { s.remove(); }, 400); }
+    });
+  </script>
+  <script>
+    // Byte Media Session bridge — the SINGLE owner of
+    // navigator.mediaSession on web (audio_service is not initialised on
+    // web; its web plugin overwrote these handlers/state on every
+    // broadcast, breaking the iPhone lock screen). Dart
+    // (lib/player/media_session_bridge_web.dart) pushes metadata/state
+    // here and receives taps via window.__byteMediaAction.
+    //
+    // just_audio_web creates its <audio> elements detached (not in the
+    // DOM); iOS Safari ties the lock-screen session to an element in the
+    // document, so every audio element Byte creates is put in the DOM
+    // (hidden, playsinline) before Flutter loads.
+    (function () {
+      var create = document.createElement.bind(document);
+      document.createElement = function (tag) {
+        if (String(tag).toLowerCase() === 'audio' && window.__byteRetiredAudio) {
+          // Reuse the iOS-unlocked element the wedged deck retired:
+          // a brand-new element's play() is refused on the lock
+          // screen, this one iOS already trusts (2.0.30).
+          var reused = window.__byteRetiredAudio;
+          window.__byteRetiredAudio = null;
+          try {
+            reused.pause();
+            reused.removeAttribute('src');
+            reused.load();
+          } catch (e) {}
+          return reused;
+        }
+        var el = create.apply(null, arguments);
+        if (String(tag).toLowerCase() === 'audio') {
+          try {
+            el.setAttribute('playsinline', '');
+            el.setAttribute('webkit-playsinline', '');
+            // CORS mode from birth: the WebAudio EQ graph can only
+            // take an element whose stream was fetched with CORS
+            // (catalogue CDN and Byte's proxy both send ACAO).
+            el.crossOrigin = 'anonymous';
+            el.preload = 'auto';
+            el.style.display = 'none';
+            (document.body || document.documentElement).appendChild(el);
+            if (window.__byteMediaSession) window.__byteMediaSession.watch(el);
+          } catch (e) {}
+        }
+        return el;
+      };
+    })();
+    window.__byteMediaSession = (function () {
+      var installed = false;
+      var queue = []; // actions Dart has not consumed yet (drain())
+      var lastMeta = null;
+      var expectedSrc = ''; // stream URL of the song Dart says is current
+      var lastState = ''; // last playbackState WE wrote (dedupe: icon flip)
+      var lastPos = -1, lastDur = -1, lastRate = -1, lastPosAt = 0;
+      function setState(v) {
+        // Sirf asal change par likho: baar-baar wahi state likhna +
+        // dusre writers se takrana Control Center icon flip karta tha.
+        if (v === lastState) return;
+        lastState = v;
+        try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = v; } catch (e) {}
+      }
+      function act(name, seek) {
+        var entry = [name, seek == null ? null : seek];
+        queue.push(entry);
+        if (queue.length > 32) queue.shift();
+        // Fast path: Dart callback right now. Only drop the queued copy
+        // when the callback exists AND does not throw; otherwise the
+        // handler tick drains it later — a lock tap is never lost.
+        try {
+          if (window.__byteMediaAction) {
+            window.__byteMediaAction(name, entry[1]);
+            var i = queue.indexOf(entry);
+            if (i >= 0) queue.splice(i, 1);
+          }
+        } catch (e) { /* stays queued for drain() */ }
+      }
+      // The audio element iOS is actually playing: the one not paused,
+      // else the one with a source and the furthest position.
+      function srcKey(u) {
+        try { return new URL(u, location.href).pathname.replace(/_(12|48|96|160|320)(\.[a-z0-9]+)$/i, '$2'); }
+        catch (e) { return u || ''; }
+      }
+      function sameSrc(a, b) { return !!a && !!b && srcKey(a) === srcKey(b); }
+      function activeAudio() {
+        var els = document.querySelectorAll('audio');
+        // The element carrying the CURRENT song's stream wins, even if
+        // another element (previous song, prepared deck) is still
+        // sounding — reporting that one hid the old-song-still-playing
+        // bug from Dart's watchdog.
+        if (expectedSrc) {
+          for (var j = 0; j < els.length; j++) {
+            if (sameSrc(els[j].currentSrc, expectedSrc)) return els[j];
+          }
+        }
+        var best = null;
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          if (!el.paused && !el.ended) return el;
+          if (el.currentSrc && (!best || el.currentTime > best.currentTime)) best = el;
+        }
+        return best;
+      }
+      // Silence every element that is NOT the current song: after an
+      // auto-advance the previous song must never keep sounding under
+      // the new title (Apu 19:15 Binte Dil -> Samjhawan).
+      function pauseOthers() {
+        if (!expectedSrc) return;
+        var els = document.querySelectorAll('audio');
+        for (var i = 0; i < els.length; i++) {
+          if (els[i].currentSrc && !sameSrc(els[i].currentSrc, expectedSrc) && !els[i].paused) {
+            try { els[i].pause(); } catch (e) {}
+          }
+        }
+      }
+      function handler(name) {
+        return function (details) {
+          var seek = null;
+          if (details) {
+            if (typeof details.seekTime === 'number') seek = details.seekTime;
+            else if (typeof details.seekOffset === 'number') seek = (name === 'seekbackward' ? -1 : 1) * details.seekOffset;
+          }
+          // Act on the element synchronously, inside the lock-screen
+          // tap: iOS trusts this; waiting for Dart round-trips is what
+          // left pause/play dead on the lock screen (Apu, 18 Dec).
+          // Dart still receives the action and syncs queue/state.
+          try {
+            var el = activeAudio();
+            if (el && name === 'pause') el.pause();
+            else if (el && name === 'play') { var pr = el.play(); if (pr && pr.catch) pr.catch(function () {}); }
+            else if (el && name === 'seekto' && seek != null) el.currentTime = seek;
+            else if (el && (name === 'seekforward' || name === 'seekbackward')) el.currentTime = Math.max(0, el.currentTime + (seek || 0));
+          } catch (e) {}
+          if (name === 'play' || name === 'pause') {
+            setState(name === 'play' ? 'playing' : 'paused');
+          }
+          act(name, seek);
+        };
+      }
+      // BOTH play and pause always registered (iOS shows the button for
+      // the opposite of playbackState; a missing handler = dead button).
+      function registerHandlers() {
+        if (!('mediaSession' in navigator)) return;
+        var ms = navigator.mediaSession;
+        // next/previous MUST show on the lock screen (Apu: lock screen
+        // mein gaana back aur next karne wala option dena). iOS replaces
+        // next/prev with seek-forward/backward buttons when those
+        // handlers are set, so explicitly clear them; seekto stays for
+        // the scrub bar.
+        ['play', 'pause', 'nexttrack', 'previoustrack', 'seekto', 'stop'].forEach(function (a) {
+          try { ms.setActionHandler(a, handler(a)); } catch (e) {}
+        });
+        ['seekforward', 'seekbackward'].forEach(function (a) {
+          try { ms.setActionHandler(a, null); } catch (e) {}
+        });
+      }
+      // Keep lock state synced to the real element, whoever paused it
+      // (lock tap, in-app, system interruption): play/pause/ended
+      // events on any Byte audio element re-assert playbackState.
+      function watchElement(el) {
+        if (!el || el.__byteWatched) return;
+        el.__byteWatched = true;
+        ['play', 'playing', 'pause', 'ended'].forEach(function (ev) {
+          el.addEventListener(ev, function () {
+            // Sirf CURRENT song wala element icon badle: dusre/prepared
+            // element ka pause 'paused' likh deta tha, phir Dart push
+            // 'playing' — icon har ~1 sec flip (Apu video).
+            var isCurrent = expectedSrc
+              ? sameSrc(el.currentSrc, expectedSrc)
+              : el === activeAudio();
+            if (ev === 'playing') { el.__byteUnlocked = true; if (window.__byteEq) window.__byteEq.poke(); }
+            if (isCurrent) {
+              setState((!el.paused && !el.ended) ? 'playing' : 'paused');
+            }
+            // Only the CURRENT song's element may advance the queue:
+            // an 'ended' from the prepared/idle/previous element used
+            // to switch the UI while the old song kept sounding.
+            if (ev === 'ended' && (!expectedSrc || sameSrc(el.currentSrc, expectedSrc))) act('ended', null);
+          });
+        });
+      }
+      var api = {
+        install: function () {
+          registerHandlers();
+          if (installed) return;
+          installed = true;
+          document.addEventListener('visibilitychange', function () { act(document.hidden ? 'hidden' : 'visible'); });
+          window.addEventListener('pageshow', function () { act('visible'); });
+        },
+        saveResume: function (json) { try { localStorage.setItem('byte_resume_point', json); } catch (e) {} },
+        loadResume: function () { try { return localStorage.getItem('byte_resume_point'); } catch (e) { return null; } },
+        drain: function () {
+          var out = queue;
+          queue = [];
+          return out;
+        },
+        watch: watchElement,
+        // iOS gesture unlock (2.0.32): called synchronously inside the
+        // tap, before any async resolve. iOS only trusts play() from
+        // the gesture itself; after seconds of catalogue search the
+        // same call is refused and the song never starts.
+        unlockAudio: function () {
+          var els = document.querySelectorAll('audio');
+          for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.__byteUnlocked || !el.paused) continue;
+            try {
+              el.muted = true;
+              var pr = el.play();
+              var done = function () { try { el.pause(); el.muted = false; el.__byteUnlocked = true; } catch (e) {} };
+              if (pr && pr.then) pr.then(done, function () { el.muted = false; });
+              else done();
+            } catch (e) { try { el.muted = false; } catch (e2) {} }
+          }
+        },
+        setExpectedSrc: function (url) { expectedSrc = url || ''; pauseOthers(); },
+        // Pause EVERY element right now, synchronously. Dart's async
+        // pause landed after the UI switch on iPhone, so the previous
+        // song kept sounding under the next thumbnail/lyrics (2.0.23).
+        retireAudioElement: function () {
+          var el = activeAudio();
+          if (!el) {
+            var els = document.querySelectorAll('audio');
+            for (var i = 0; i < els.length; i++) {
+              if (els[i].__byteUnlocked) { el = els[i]; break; }
+            }
+          }
+          if (el) {
+            try { el.pause(); } catch (e) {}
+            window.__byteRetiredAudio = el;
+          }
+        },
+        silenceAll: function () {
+          var els = document.querySelectorAll('audio');
+          for (var i = 0; i < els.length; i++) {
+            try { els[i].pause(); } catch (e) {}
+          }
+        },
+        // Real element truth for Dart's silent-deck watchdog:
+        // just_audio_web does NOT broadcast playback events on
+        // timeupdate (only progress/state changes), so Dart's raw
+        // event position looks frozen during healthy playback and
+        // the watchdog pause/play-nudged a sounding song every few
+        // seconds (Apu: music ruk ruk ke chal raha hai, 2.0.13+).
+        // currentTime/paused read straight off the element never lie.
+        audioState: function () {
+          var el = activeAudio();
+          if (!el) return null;
+          return [el.currentTime || 0, el.paused ? 1 : 0, el.readyState || 0, el.currentSrc || ''];
+        },
+        update: function (title, artist, album, artwork, playing, position, duration, rate) {
+          if (!('mediaSession' in navigator)) return;
+          // Re-register on every push: nothing else may own these.
+          registerHandlers();
+          var ms = navigator.mediaSession;
+          // Metadata before state: iOS binds the session to the song
+          // it was told about first; only rewrite when it changed so
+          // position pushes don't churn the lock screen.
+          var key = (title || '') + '|' + (artist || '') + '|' + (artwork || '');
+          if (key !== lastMeta) {
+            lastMeta = key;
+            try {
+              ms.metadata = new MediaMetadata({
+                title: title || 'Byte', artist: artist || '', album: album || '',
+                artwork: artwork ? [
+                  { src: artwork, sizes: '96x96' }, { src: artwork, sizes: '192x192' },
+                  { src: artwork, sizes: '384x384' }, { src: artwork, sizes: '512x512' }
+                ] : []
+              });
+            } catch (e) {}
+          }
+          setState(playing ? 'playing' : 'paused');
+          if (duration > 0 && isFinite(duration)) {
+            var pos = Math.min(Math.max(0, position || 0), duration);
+            var r = playing ? (rate > 0 ? rate : 1) : 0;
+            var nowMs = Date.now();
+            var expected = lastPos + (lastRate > 0 ? (nowMs - lastPosAt) / 1000 * lastRate : 0);
+            // Position iOS khud extrapolate karta hai rate se: sirf
+            // asal jump / duration / rate change par dobara likho.
+            if (duration !== lastDur || r !== lastRate || Math.abs(pos - expected) > 1.5) {
+              lastPos = pos; lastDur = duration; lastRate = r; lastPosAt = nowMs;
+              try {
+                ms.setPositionState({ duration: duration, position: pos, playbackRate: r });
+              } catch (e) {
+                try { ms.setPositionState({ duration: duration, position: pos, playbackRate: rate > 0 ? rate : 1 }); } catch (e2) {}
+              }
+            }
+          }
+        }
+      };
+      // Register handlers IMMEDIATELY on page load, before Flutter/Dart
+      // boots: iOS only honours handlers that exist when playback
+      // starts, and Dart install timing raced the first tap.
+      registerHandlers();
+      document.addEventListener('visibilitychange', function () { act(document.hidden ? 'hidden' : 'visible'); });
+      window.addEventListener('pageshow', function () { act('visible'); });
+      // Closing the tab / swiping the PWA away: last chance to save the
+      // song + spot + queue (Dart force-saves synchronously to
+      // localStorage). iOS kills audio on force-close by design — no web
+      // app can keep playing after that; reopening resumes the spot.
+      window.addEventListener('pagehide', function () { act('hidden'); });
+      document.addEventListener('freeze', function () { act('hidden'); });
+      installed = true;
+      return api;
+    })();
+  </script>
+  <script>
+    // Byte web equalizer (3.0): WebAudio biquad graph per audio
+    // element — MediaElementSource -> lowshelf -> peaking bands ->
+    // highshelf -> preamp gain -> destination. Dart pushes
+    // set(enabled, freqs, gains, preampDb); presets and manual bands
+    // land here. Safety rules so the song never stops for EQ:
+    //  - an element is routed ONLY after EQ is first switched on
+    //    (off = plain element playback, lock screen untouched);
+    //  - only CORS-safe stream hosts are routed (a tainted source
+    //    would output silence); anything else plays plain;
+    //  - switching EQ off flattens the gains instead of tearing the
+    //    graph down (a MediaElementSource cannot be undone).
+    window.__byteEq = (function () {
+      var ctx = null;
+      var state = { enabled: false, freqs: [], gains: [], preampDb: 0 };
+      var chains = new Map();
+      function safeSrc(u) {
+        try {
+          if (!u) return false;
+          if (u.indexOf('blob:') === 0) return true;
+          var h = new URL(u, location.href).hostname;
+          return h === location.hostname || /\.saavncdn\.com$/.test(h) || /\.supabase\.(co|in)$/.test(h);
+        } catch (e) { return false; }
+      }
+      function ensureCtx() {
+        if (!ctx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          try { ctx = new AC(); } catch (e) { return null; }
+        }
+        if (ctx.state === 'suspended') { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); }
+        return ctx;
+      }
+      function applyChain(c) {
+        var t = ctx.currentTime;
+        c.filters.forEach(function (f, i) {
+          try {
+            f.frequency.setTargetAtTime(state.freqs[i] || 1000, t, 0.03);
+            f.gain.setTargetAtTime(state.enabled ? (state.gains[i] || 0) : 0, t, 0.03);
+          } catch (e) {}
+        });
+        try { c.pre.gain.setTargetAtTime(Math.pow(10, (state.enabled ? state.preampDb : 0) / 20), t, 0.03); } catch (e) {}
+      }
+      function route(el) {
+        if (!el || chains.has(el) || !safeSrc(el.currentSrc || el.src)) return;
+        if (!ensureCtx()) return;
+        try {
+          var src = ctx.createMediaElementSource(el);
+          var n = Math.max(1, state.freqs.length || 10);
+          var filters = [], prev = src;
+          for (var i = 0; i < n; i++) {
+            var f = ctx.createBiquadFilter();
+            f.type = i === 0 ? 'lowshelf' : (i === n - 1 ? 'highshelf' : 'peaking');
+            f.frequency.value = state.freqs[i] || 1000;
+            f.Q.value = 1.0;
+            prev.connect(f);
+            prev = f;
+            filters.push(f);
+          }
+          var pre = ctx.createGain();
+          prev.connect(pre);
+          pre.connect(ctx.destination);
+          var chain = { filters: filters, pre: pre };
+          chains.set(el, chain);
+          applyChain(chain);
+        } catch (e) { /* already routed elsewhere: song plays plain */ }
+      }
+      function routeAll() {
+        var els = document.querySelectorAll('audio');
+        for (var i = 0; i < els.length; i++) route(els[i]);
+      }
+      return {
+        set: function (enabled, freqs, gains, preampDb) {
+          state = { enabled: !!enabled, freqs: freqs || [], gains: gains || [], preampDb: preampDb || 0 };
+          if (state.enabled) { ensureCtx(); routeAll(); }
+          chains.forEach(applyChain);
+        },
+        // A song started playing: route its element (EQ on) and keep
+        // the context awake across iOS interruptions.
+        poke: function () { if (state.enabled) { ensureCtx(); routeAll(); } },
+        state: function () { return [state.enabled ? 1 : 0, chains.size, ctx ? ctx.state : 'none']; }
+      };
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        // New shell took over: reload once so old code never lingers,
+        // but never cut a playing song.
+        if (!hadController || reloaded) return;
+        if (navigator.mediaSession && navigator.mediaSession.playbackState === 'playing') return;
+        reloaded = true;
+        location.reload();
+      });
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('byte_sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          var check = function () { reg.update().catch(function () {}); };
+          window.addEventListener('pageshow', check);
+          document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+        }).catch(function () {});
+      });
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
