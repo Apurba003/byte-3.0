@@ -912,6 +912,31 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         owner = _webUrlOwner[_webUrlKey(Uri.parse(st.src))];
       } catch (_) {}
       if (owner != null && owner != current.value!.id) {
+        // Element woh file baja raha hai jo current song ke liye load
+        // hi nahi hui thi (expected src se match nahi): yeh stale UI
+        // nahi, purana gaana naye title ke neeche baj raha hai (Apu
+        // video 23 Dec: Radhimaa khatam, Veezha Veera 0:00 aaya, phir
+        // refresh UI ko Radhimaa par wapas le gaya aur woh 0:00 se
+        // repeat ho gaya). UI ko peeche le jaana repeat ko official
+        // kar deta hai; sahi raasta purana silent karke current song
+        // fresh load karna hai, jaise post-play check karta hai.
+        // Stale UI asal mein tab hai jab element expected file hi
+        // baja raha ho aur sirf UI peeche atka ho (audit_226).
+        if (!_srcMatches(st.src)) {
+          webSilenceAll();
+          unawaited(_cur.pause().then((_) {}, onError: (_) {}));
+          if (_srcReloadToken != _loadToken && !_recovering) {
+            _srcReloadToken = _loadToken;
+            unawaited(_handleLoadError(
+              current.value!,
+              StateError('audio element on previous song'),
+              Duration.zero,
+            ));
+          }
+          _broadcast(_cur);
+          _pushMediaSession(force: true);
+          return;
+        }
         final order = queueModel.playOrder;
         final idx = order.indexWhere((e) => e.id == owner);
         if (idx >= 0) {
@@ -2136,7 +2161,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         .replaceAll(RegExp(r'\b(feat|ft)\.?\b.*'), '')
         .replaceAll(
           RegExp(
-            r'\b(official|full song|full video|music video|video song|lyrical|lyrics|audio song|visualizer|hd|4k|8k|with lyrics|from)\b',
+            r'\b(official|full song|full video|music video|video song|lyrical|lyrics|audio song|audio|video|visualizer|hd|4k|8k|with lyrics|from)\b',
           ),
           ' ',
         )
@@ -2170,15 +2195,34 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// Returns false only when there is nowhere to move to.
   bool _advanceQueue({bool userInitiated = false}) {
     final from = queueModel.current;
+    final fromPos = queueModel.position;
     if (!queueModel.next(userInitiated: userInitiated)) return false;
     if (from == null) return true;
     if (!userInitiated && queueModel.repeat == q.RepeatMode.one)
       return true; // repeat-one: same song again, on purpose
     if (!queueModel.playOrder.any((i) => !sameRecording(i, from)))
       return true; // queue is only this song: nothing distinct to land on
+    // Ek gaana pehle wala duplicate bhi repeat hai (Apu video 23 Dec:
+    // Radhimaa, Veezha Veera, phir Radhimaa ka dusra entry — radio
+    // queue duplicate). Auto-advance sirf `from` se nahi, usse pehle
+    // baje gaane se bhi duplicate par land nahi karega. Manual Next
+    // queue ka order maanta hai; aur aage koi distinct gaana hi na
+    // ho toh purana behaviour (wrap/stuck nahi).
+    final order = queueModel.playOrder;
+    final prev = (!userInitiated && fromPos > 0 && fromPos <= order.length)
+        ? order[fromPos - 1]
+        : null;
+    bool isRepeat(Item i) =>
+        sameRecording(i, from) ||
+        (prev != null &&
+            !sameRecording(prev, from) &&
+            sameRecording(i, prev));
+    final hasDistinct = order.any((i) => !isRepeat(i));
     var guard = 0;
     while (queueModel.current != null &&
-        sameRecording(queueModel.current!, from) &&
+        (hasDistinct
+            ? isRepeat(queueModel.current!)
+            : sameRecording(queueModel.current!, from)) &&
         guard++ < queueModel.length) {
       if (!queueModel.next(userInitiated: true)) break;
     }
