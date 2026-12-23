@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <windows.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -25,6 +26,31 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  // Byte: while a song is playing, hold a system power request so the
+  // laptop does not auto-sleep and stop the music (display may still
+  // turn off). Pause/stop releases it. Manual sleep/lid close still
+  // suspends; WM_POWERBROADCAST below reports the resume to Dart.
+  display_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "byte/display",
+          &flutter::StandardMethodCodec::GetInstance());
+  display_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == "keepSystemAwake") {
+          const bool* on = std::get_if<bool>(call.arguments());
+          const EXECUTION_STATE state =
+              ES_CONTINUOUS |
+              ((on != nullptr && *on)
+                   ? (ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED)
+                   : 0);
+          result->Success(flutter::EncodableValue(
+              SetThreadExecutionState(state) != 0));
+        } else {
+          result->NotImplemented();
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -62,6 +88,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_POWERBROADCAST:
+      if ((wparam == PBT_APMRESUMEAUTOMATIC ||
+           wparam == PBT_APMRESUMESUSPEND) &&
+          display_channel_) {
+        display_channel_->InvokeMethod("powerResume", nullptr);
+      }
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

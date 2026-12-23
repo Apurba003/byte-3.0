@@ -25,6 +25,7 @@ import 'equalizer.dart';
 import 'chunked_source.dart';
 import 'crossfade.dart';
 import 'media_session_bridge.dart';
+import 'playback_awake.dart';
 import 'queue.dart' as q;
 import '../data/audio_format.dart';
 
@@ -468,6 +469,16 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _wireDeck(p);
     }
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
+    // Windows/desktop: while music is wanted, hold a system power
+    // request so the laptop does not sleep mid-queue (Apu: two songs
+    // then silence). If Windows was slept by hand/lid, resume restarts
+    // a deck the suspension dropped.
+    PlaybackAwake.onResume = () {
+      if (_wantPlaying && remote == null && current.value != null && !loading.value) {
+        _silentSince = null;
+        _playDeck(_loadToken);
+      }
+    };
     if (kIsWeb) {
       MediaSessionBridge.onAction = (a, seek) =>
           handleMediaAction(a, seekSeconds: seek);
@@ -2005,6 +2016,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (current.value == null) return;
     _wantPlaying = true;
     _userStopped = false;
+    PlaybackAwake.set(remote == null);
     _pushMediaSession(force: true); // lock screen: playing, at once
     if (remote != null) return remote!.remotePlay();
     // Play while a tapped song is still fetching: it starts the moment it
@@ -2064,6 +2076,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<void> pause() async {
     _wantPlaying = false;
+    PlaybackAwake.set(false);
     _pushMediaSession(force: true); // lock screen: paused, at once
     if (remote != null) return remote!.remotePause();
     if (_holdGap()) return;
@@ -2090,6 +2103,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   @override
   Future<void> stop() async {
     _wantPlaying = false;
+    PlaybackAwake.set(false);
     _userStopped =
         true; // 1.4.5: only Stop (or a swipe) takes the notification away
     _pushMediaSession(force: true);
@@ -3207,6 +3221,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   // ── 4 times a second: prepare next deck, run crossfades, sleep timer ──
   Future<void> _onTick() async {
+    PlaybackAwake.set(_wantPlaying && !_userStopped && remote == null && current.value != null);
     // Lock-screen actions the JS bridge queued but the callback missed
     // (registration race / Dart suspended when iOS delivered the tap).
     if (webLockMode) {
