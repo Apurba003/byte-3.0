@@ -896,6 +896,15 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   void refreshNowState() {
     if (!webLockMode || remote != null || current.value == null) return;
     if (loading.value || inGap || _fading) return;
+    // Load sach mein fail hua aur error ke saath isi gaane par ruke
+    // hain (audit_225): element ab bhi purana gaana baja raha ho toh
+    // woh "stale UI" nahi hai — UI jaan-boojh kar naye gaane par hai.
+    // Owner-correction yahan UI ko purane gaane par wapas le jata tha.
+    if (error.value != null) {
+      _broadcast(_cur);
+      _pushMediaSession(force: true);
+      return;
+    }
     final st = webAudioState();
     if (st != null && st.src.isNotEmpty && !st.paused) {
       String? owner;
