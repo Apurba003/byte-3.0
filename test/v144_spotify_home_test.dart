@@ -294,7 +294,8 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump(const Duration(milliseconds: 150));
-      if (find.byType(PlaylistScreen, skipOffstage: false).evaluate().isNotEmpty) break;
+      if (find.byType(PlaylistScreen, skipOffstage: false).evaluate().isNotEmpty &&
+          find.byKey(const ValueKey('bringing-in')).evaluate().isEmpty) break;
     }
     expect(acc.reads, 1);
     expect(sv.spotifySync.imported(acc.ls.first)!.items.length, 3);

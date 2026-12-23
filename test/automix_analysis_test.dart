@@ -233,9 +233,9 @@ void main() {
       expect(a.isDownbeat(a.beatsMs.indexOf(pl.startAtMs)), isTrue);
       expect(b.beatsMs, contains(pl.incomingFromMs));
       expect(pl.startAtMs, inInclusiveRange(196000 - 8000 - 2000, 196000 - 8000));
-      // 2.0.25: loudness target is -15 LUFS (web-loud, 1 dB headroom)
-      expect(pl.outGain, closeTo(pow(10, -7 / 20), 0.01)); // -8 → -15 (≈0.447)
-      expect(pl.inGain, closeTo(1.0, 0.01)); // -15 → -15 (full, no clip)
+      // 3.0.1: loudness target is -14 LUFS (full reference level, web-loud)
+      expect(pl.outGain, closeTo(pow(10, -6 / 20), 0.01)); // -8 → -14 (≈0.501)
+      expect(pl.inGain, closeTo(1.0, 0.01)); // -15 → -14 would exceed 1.0, clamped (no clip)
       expect(pl.bassSwap, isTrue);
     });
 
