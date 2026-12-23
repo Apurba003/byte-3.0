@@ -16,17 +16,28 @@ class DesktopSoundBackend extends SoundBackend {
   const DesktopSoundBackend();
 
   /// 1.4.5.1: the Windows player has no sound filters (any Audio Lab chain
-  /// silenced the song there), so on Windows the Audio Lab shows as not
+  /// silenced the song there), so on Windows EQ/reverb/etc. show as not
   /// available; speed and pitch still work (the player's own).
+  /// 3.0.1: Loudness works on Windows too — not through filters, through
+  /// the player's own volume above 100% (capped +6 dB in the backend), so
+  /// the song can never go silent from a rejected filter chain.
   @override
   SoundCaps get caps => !ByteDesktopAudio.available
       ? SoundCaps.desktopPlain
       : ByteDesktopAudio.filtersSupported
       ? SoundCaps.desktop
-      : SoundCaps.desktopPlain.copyWith(pitch: true, keepPitch: true);
+      : SoundCaps.desktopPlain.copyWith(pitch: true, keepPitch: true, loudness: true);
 
   @override
-  Future<void> apply(AudioLab lab, Map<String, Object?> config) => ByteDesktopAudio.setEffects(caps.eq ? mpvFilterGraph(lab) : '');
+  Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
+    // Windows (no filters): loudness boost via player volume. Linux runs
+    // the boost inside the filter graph (volume + compressor + limiter),
+    // so no extra volume there — that would double-boost.
+    await ByteDesktopAudio.setLoudnessBoostDb(
+      !ByteDesktopAudio.filtersSupported && lab.loudOn ? lab.loudBoost.clamp(0.0, 6.0) : 0,
+    );
+    await ByteDesktopAudio.setEffects(caps.eq ? mpvFilterGraph(lab) : '');
+  }
 
   /// Windows / Linux use this backend (macOS keeps its own player).
   static void register() {

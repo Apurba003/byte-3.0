@@ -106,10 +106,10 @@ class TransitionPlan {
       'gains ${outGain.toStringAsFixed(2)}/${inGain.toStringAsFixed(2)}${beatMatched ? ', beat-matched' : ''}${bassSwap ? ', bass swap' : ''}${outFadesItself ? ', out fades itself' : ''})';
 }
 
-/// Volume that brings a song to about -15 LUFS (2.0.25: raised from
-/// -17, matching normalisationGain's 1 dB headroom, so Android/Windows
+/// Volume that brings a song to about -14 LUFS (3.0.1: raised from -15,
+/// matching normalisationGain's full reference level, so Android/Windows
 /// automix songs are as loud as web; gain never above 1.0, no clipping).
-double loudnessGain(double loudnessDb, {double target = -15}) => pow(10, (target - loudnessDb) / 20).toDouble().clamp(0.21, 1.0);
+double loudnessGain(double loudnessDb, {double target = -14}) => pow(10, (target - loudnessDb) / 20).toDouble().clamp(0.21, 1.0);
 
 /// [b] moved by an octave if that brings it closer to [a] (98 vs 196 bpm).
 double nearestOctave(double a, double b) {

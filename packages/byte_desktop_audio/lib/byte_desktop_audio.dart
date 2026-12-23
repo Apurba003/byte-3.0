@@ -5,6 +5,7 @@
 // file is only registered on Windows and Linux (see [ByteDesktopAudio.register]).
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -109,6 +110,32 @@ class ByteDesktopAudio extends JustAudioPlatform {
     return (p.platform as dynamic).getProperty('af') as Future<String>;
   }
 
+  /// 3.0.1: Audio Lab Loudness on Windows. The bundled player has no
+  /// limiter/compressor filters (a chain silences the song), so the boost
+  /// is the player's own volume above 100%: mpv volume-max is raised to
+  /// 200 and the requested volume is multiplied by the boost. Capped at
+  /// +6 dB; normalisation already turns loud songs down, so peaks stay
+  /// controlled. 0 = untouched.
+  static double loudnessBoostDb = 0;
+
+  /// Player volume (0..200) for a just_audio [volume] (0..1) with the
+  /// current loudness boost. Pure, unit-tested.
+  @visibleForTesting
+  static double boostedVolume(double volume, [double? boostDb]) {
+    final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 6.0);
+    return (volume.clamp(0.0, 1.0) * 100 * math.pow(10, db / 20)).clamp(0.0, 200.0).toDouble();
+  }
+
+  /// Set the loudness boost on every live player now (and new ones).
+  static Future<void> setLoudnessBoostDb(double db) async {
+    final v = db.clamp(0.0, 6.0).toDouble();
+    if (v == loudnessBoostDb) return;
+    loudnessBoostDb = v;
+    for (final p in _live.toList()) {
+      await p._applyVolume();
+    }
+  }
+
   /// Use [chain] on every player now and on each new one.
   static Future<void> setEffects(String chain) async {
     if (chain == effects) return;
@@ -185,6 +212,8 @@ class _DesktopPlayer extends AudioPlayerPlatform {
     if (ByteDesktopAudio.available) {
       _p = mk.Player(configuration: const mk.PlayerConfiguration(title: 'Byte', pitch: true, logLevel: mk.MPVLogLevel.error));
       // Tests on machines without a sound card: BYTE_MPV_AO=null.
+      // Loudness boost needs volume above 100 (see loudnessBoostDb).
+      unawaited((_p!.platform as dynamic).setProperty('volume-max', '200') as Future<void>);
       final ao = Platform.environment['BYTE_MPV_AO'];
       if (ao != null && ao.isNotEmpty) unawaited((_p!.platform as dynamic).setProperty('ao', ao) as Future<void>);
       ByteDesktopAudio._live.add(this);
@@ -385,9 +414,16 @@ class _DesktopPlayer extends AudioPlayerPlatform {
     return PauseResponse();
   }
 
+  double _volume = 1;
+
+  Future<void> _applyVolume() async {
+    await _p?.setVolume(ByteDesktopAudio.boostedVolume(_volume));
+  }
+
   @override
   Future<SetVolumeResponse> setVolume(SetVolumeRequest request) async {
-    await _p?.setVolume((request.volume * 100).clamp(0, 100).toDouble());
+    _volume = request.volume;
+    await _applyVolume();
     return SetVolumeResponse();
   }
 

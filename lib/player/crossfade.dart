@@ -38,14 +38,15 @@ double sleepFadeVolume(int remainingMs, {int fadeMs = 10000}) {
 }
 
 /// Loudness normalisation gain from YouTube's per-track loudness (dB above
-/// its reference), with 1 dB of headroom: a reference-level song plays at
-/// 0.89, a quiet song 1 dB under reference is boosted back to 1.0, and a
-/// loud song is turned down further. (2.0.25: headroom was 3 dB since
-/// 2.0.14 — Android/Windows sounded quiet next to web; +2 dB brings the
-/// app up to web loudness on every platform, same formula everywhere,
-/// gain never above 1.0 so nothing clips.) Unknown loudness is treated
+/// its reference), no headroom shaved off: a reference-level song plays at
+/// full 1.0 (web loudness), a quiet song is boosted back to 1.0, and a
+/// loud song is turned down. (3.0.1: Apu — Windows/Android songs sounded
+/// quiet; the old 1 dB headroom is gone. Same formula everywhere, gain
+/// never above 1.0 so nothing clips; extra loudness is the Audio Lab
+/// Loudness boost, which runs through a limiter on Android/Linux and a
+/// capped player-volume boost on Windows.) Unknown loudness is treated
 /// as reference level.
 double normalisationGain(double? loudnessDb) {
   final db = loudnessDb ?? 0;
-  return pow(10, (-1 - db) / 20).toDouble().clamp(0.18, 1.0);
+  return pow(10, (-db) / 20).toDouble().clamp(0.18, 1.0);
 }

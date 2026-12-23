@@ -223,8 +223,8 @@ void main() {
       expect(g, contains('alimiter=limit=0.89'));
       expect(g, contains('aecho='));
       expect(mpvAf(lab, tempo: 'scaletempo:scale=1.00000000'), startsWith('scaletempo:scale=1.00000000,lavfi=['));
-      expect(mpvFilterGraph(AudioLab()..openForTest()), '', reason: 'untouched sound = no filters');
-      final mono = AudioLab()..openForTest({'mono': true});
+      expect(mpvFilterGraph(AudioLab()..openForTest({'ldOn': false})), '', reason: 'untouched sound = no filters');
+      final mono = AudioLab()..openForTest({'mono': true, 'ldOn': false});
       expect(mpvFilterGraph(mono), 'aformat=channel_layouts=stereo,pan=stereo|c0=0.50*c0+0.50*c1|c1=0.50*c0+0.50*c1');
     });
 

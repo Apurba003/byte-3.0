@@ -37,13 +37,13 @@ void main() {
   });
 
   test('loudness normalisation: quiet boosted, loud turned down, one level', () {
-    // 1 dB headroom (2.0.25): reference sits at 0.89, web-loud on
-    // Android/Windows too, quiet songs still come up, never clip.
-    expect(normalisationGain(null), closeTo(0.891, 0.001));
-    expect(normalisationGain(0), closeTo(0.891, 0.001));
+    // No headroom shaved (3.0.1): reference sits at full 1.0 = web loud
+    // on Android/Windows too, quiet songs come up, never clip.
+    expect(normalisationGain(null), 1.0);
+    expect(normalisationGain(0), 1.0);
     expect(normalisationGain(-1), 1.0, reason: 'quiet song boosted to full');
     expect(normalisationGain(-12), 1.0, reason: 'boost capped, never > 1');
-    expect(normalisationGain(6), closeTo(0.447, 0.001));
+    expect(normalisationGain(6), closeTo(0.501, 0.001));
     expect(normalisationGain(40), 0.18);
   });
 }

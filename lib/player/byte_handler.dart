@@ -1263,7 +1263,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (webFallbackUrl == null) return null;
     // Loudness parity (3.0): catalogue sab platform par pehla source hai,
     // toh ek hi file + ek hi gain har jagah. Seekha hua gain kabhi
-    // reference (0.89) se overwrite na ho — wahi Android/Windows ko web
+    // reference gain se overwrite na ho — wahi Android/Windows ko web
     // se dheema karta tha jab loudness figure der se aata tha.
     _gains[it.id] = _normalizeNow
         ? (_webGainCache[it.id] ?? _gains[it.id] ?? _unknownGain)
@@ -1528,7 +1528,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         // Already-resolved stream ka loudness muft hai; warna player
         // response. MP4 pick null ho (client par sirf Opus) toh kisi bhi
         // audio format ka loudness chalega — figure na milne par gain
-        // reference 0.89 par atka rehta tha aur gaana web se dheema
+        // reference gain par atka rehta tha aur gaana web se dheema
         // lagta tha (3.0 loudness parity).
         var db = resolver.cached(id)?.loudnessDb;
         if (db == null) {

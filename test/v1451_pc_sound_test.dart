@@ -35,6 +35,7 @@ void main() {
 
   group('a computer whose player has no sound filters (Windows)', () {
     setUp(() {
+      ByteDesktopAudio.available = true;
       ByteDesktopAudio.filtersSupported = false;
       ByteDesktopAudio.effects = '';
     });
@@ -56,10 +57,11 @@ void main() {
       }
     });
 
-    test('the Audio Lab says "Not available on this computer" there, speed and pitch stay', () {
+    test('the Audio Lab says "Not available on this computer" there, speed, pitch and loudness stay', () {
       final caps = const DesktopSoundBackend().caps;
       expect(caps.eq, isFalse);
-      expect(caps.loudness, isFalse);
+      // 3.0.1: loudness works on Windows via player volume, not filters.
+      expect(caps.loudness, isTrue);
       expect(caps.reverb, isFalse);
       expect(caps.note, 'Not available on this computer');
     });

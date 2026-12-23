@@ -370,9 +370,9 @@ class AudioLab extends ChangeNotifier {
   }
 
   // ── Loudness ──
-  bool get loudOn => _g('ldOn', false);
+  bool get loudOn => _g('ldOn', true); // 3.0.1: on by default (Apu: songs too quiet on Windows/Android)
   set loudOn(bool v) => _s('ldOn', v);
-  LoudMode get loudMode => LoudMode.values[_g('ldMode', 0)];
+  LoudMode get loudMode => LoudMode.values[_g('ldMode', 1)]; // default Punchy (+4 dB)
   set loudMode(LoudMode m) {
     _m['ldBoost'] = loudModes[m]!.boost;
     _m['ldComp'] = loudModes[m]!.comp;

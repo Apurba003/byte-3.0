@@ -82,11 +82,12 @@ void main() {
       lab.eqOn = false;
       final c = lab.nativeConfig();
       expect((c['gains'] as List).every((g) => g == 0), isTrue);
-      expect(c['inputGain'], 0);
+      // Loudness is on by default (3.0.1): its +4 dB boost is the input gain.
+      expect(c['inputGain'], 4);
       lab.eqOn = true;
       final c2 = lab.nativeConfig();
       expect((c2['gains'] as List).first as double, greaterThan(3));
-      expect(c2['inputGain'] as double, lessThan(0), reason: 'auto preamp');
+      expect(c2['inputGain'] as double, lessThan(4), reason: 'auto preamp pulls it down');
       expect(c2['limiterOn'], isTrue);
     });
 
@@ -233,7 +234,8 @@ void main() {
         await t.tap(find.byKey(ValueKey(k)));
         await t.pump();
       }
-      expect([lab.reverbOn, lab.loudOn, lab.crossfeedOn, lab.mono], [true, true, true, true]);
+      // Loudness starts ON (3.0.1 default), so its tap turned it off.
+      expect([lab.reverbOn, lab.loudOn, lab.crossfeedOn, lab.mono], [true, false, true, true]);
       expect(find.text('Atmos surround decoder'), findsOneWidget);
     });
 
