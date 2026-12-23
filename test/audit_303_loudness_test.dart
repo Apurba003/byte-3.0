@@ -60,11 +60,11 @@ void main() {
       expect(ByteDesktopAudio.loudnessBoostDb, 0);
     });
 
-    test('boosted volume: +4 dB above 100, capped +6 dB / 200', () {
+    test('boosted volume: effective boost capped +3 dB / 141 (3.0.3 clipping guard)', () {
       expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
-      expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(158.5, 0.1));
-      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.1));
-      expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(199.5, 0.1), reason: 'slider 12 dB capped to 6 on Windows');
+      expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(141.3, 0.5));
+      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(70.6, 0.5));
+      expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(141.3, 0.5), reason: 'slider 12 dB capped to effective 3 on Windows');
       expect(ByteDesktopAudio.boostedVolume(0, 6), 0);
     });
   });

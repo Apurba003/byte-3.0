@@ -394,6 +394,14 @@ class AudioLab extends ChangeNotifier {
   // dB, capped +6 dB, shelf at 100 Hz — so turning Loudness up keeps
   // raising the bass with it. The limiter that already guards the boost
   // (Android/Linux/web) guards the bass too; off = no bass.
+  // 3.0.3 (Apu: speaker par kuch gaane phat ke aate hain): limiter
+  // ceiling -1 dB speaker par kaafi nahi tha (boost +4, bass +3).
+  // Strong limiter: -3 dB ceiling, ratio 20, tez attack — sab platform
+  // (Android native, Linux mpv, web WebAudio) yahi ceiling use karte
+  // hain; Windows par limiter nahi hai, waha boost volume cap guard hai.
+  static const limiterCeilingDb = -3.0;
+  static const limiterRatio = 20.0;
+  static double get limiterCeilingLinear => math.pow(10, limiterCeilingDb / 20).toDouble();
   static const loudBassRatio = 0.75;
   static const loudBassMaxDb = 6.0;
   static const loudBassFreq = 100.0;
@@ -477,6 +485,8 @@ class AudioLab extends ChangeNotifier {
       'ratio': 1 + loudComp * 5,
       'threshold': -6 - loudComp * 24,
       'limiterOn': eqOn || ld,
+      'limiterThreshold': limiterCeilingDb,
+      'limiterRatio': limiterRatio,
       'rvOn': reverbOn,
       'rvMix': rv('mix'),
       'rvSize': rv('size'),

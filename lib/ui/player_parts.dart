@@ -24,6 +24,7 @@ import 'glyphs.dart';
 import 'now_playing.dart' show showSleepSheet, showSpeedSheet;
 import 'widgets.dart';
 import 'glass.dart';
+import 'screens/audio_lab_screen.dart';
 import 'screens/dj_screen.dart';
 
 // ── Player pieces: volume, bottom row, output sheet, pipeline, Cast ───────
@@ -1244,6 +1245,14 @@ Future<void> showPlayerMore(BuildContext context, Item it) {
                 sub: sleepMode == SleepMode.off ? null : 'On',
               ),
               row(Icons.speed_rounded, 'Playback speed', () => showSpeedSheet(context), sub: '${s.settings.speed}×'),
+              // 3.0.3 (Apu): Audio Lab gaane ke 3 dots se seedha khule,
+              // Settings tak jaana na pade — sab platform.
+              row(
+                Icons.tune_rounded,
+                'Audio Lab',
+                () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const AudioLabScreen())),
+                sub: 'Equalizer, loudness, bass, reverb',
+              ),
               row(Icons.info_outline_rounded, 'Song info', () => showSongInfo(context, it), sub: 'Release year, your plays and listening time'),
               row(
                 s.party.active ? Icons.people_rounded : Icons.people_outline_rounded,

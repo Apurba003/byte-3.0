@@ -117,7 +117,7 @@ class ByteAudioLab(messenger: BinaryMessenger) {
                     dp.setInputGainAllChannelsTo(d("inputGain").toFloat())
                     val mbc = DynamicsProcessing.MbcBand(b("mbcOn"), 20000f, 10f, 200f, d("ratio", 1.0).toFloat(), d("threshold", 0.0).toFloat(), 6f, -90f, 1f, 0f, 0f)
                     dp.setMbcBandAllChannelsTo(0, mbc)
-                    dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, b("limiterOn"), 0, 1f, 60f, 10f, -1f, 0f))
+                    dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, b("limiterOn"), 0, 0.5f, 120f, d("limiterRatio", 20.0).toFloat(), d("limiterThreshold", -3.0).toFloat(), 0f))
                     dp.enabled = dpOn
                 } catch (_: Exception) {}
             }

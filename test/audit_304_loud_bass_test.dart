@@ -89,7 +89,7 @@ void main() {
   test('web JS graph mein limiter compressor hai (clipping guard)', () {
     final html = File('web/index.html').readAsStringSync();
     expect(html, contains('createDynamicsCompressor'));
-    expect(html, contains('threshold.value = -1'));
+    expect(html, contains('threshold.value = -3')); // 3.0.3 strong limiter
   });
 
   group('Windows (no filters)', () {

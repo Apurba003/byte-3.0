@@ -220,7 +220,7 @@ void main() {
       expect(g, contains('equalizer=f='));
       expect(g, contains('pan=stereo|c0=1.00*c0|c1=0.70*c1'));
       expect(g, contains('acompressor='));
-      expect(g, contains('alimiter=limit=0.89'));
+      expect(g, contains('alimiter=limit=0.71')); // 3.0.3 -3 dB ceiling
       expect(g, contains('aecho='));
       expect(mpvAf(lab, tempo: 'scaletempo:scale=1.00000000'), startsWith('scaletempo:scale=1.00000000,lavfi=['));
       expect(mpvFilterGraph(AudioLab()..openForTest({'ldOn': false})), '', reason: 'untouched sound = no filters');

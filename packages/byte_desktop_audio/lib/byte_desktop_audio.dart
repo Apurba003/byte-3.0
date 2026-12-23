@@ -134,7 +134,10 @@ class ByteDesktopAudio extends JustAudioPlatform {
   /// current loudness boost. Pure, unit-tested.
   @visibleForTesting
   static double boostedVolume(double volume, [double? boostDb]) {
-    final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 6.0);
+    // 3.0.3 (Apu: speaker par gaane phat ke aate hain): Windows par
+    // limiter nahi hai, isliye effective boost +3 dB par cap hai
+    // (volume 141) — yahi clipping guard hai waha.
+    final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 3.0);
     return (volume.clamp(0.0, 1.0) * 100 * math.pow(10, db / 20)).clamp(0.0, 200.0).toDouble();
   }
 

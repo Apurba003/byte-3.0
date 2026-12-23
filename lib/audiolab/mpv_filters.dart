@@ -65,7 +65,8 @@ String mpvFilterGraph(AudioLab lab) {
     final ratio = (c['ratio'] as num).toDouble().clamp(1.0, 20.0);
     f.add('acompressor=threshold=${th.toStringAsFixed(4)}:ratio=${_n(ratio)}:attack=10:release=200');
   }
-  if (c['limiterOn'] == true) f.add('alimiter=limit=0.89');
+  // 3.0.3: -3 dB ceiling (0.71), speaker clipping guard.
+  if (c['limiterOn'] == true) f.add('alimiter=limit=${AudioLab.limiterCeilingLinear.toStringAsFixed(2)}:attack=1:release=120');
   return f.join(',');
 }
 
