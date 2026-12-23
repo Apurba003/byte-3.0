@@ -45,10 +45,12 @@ void main() {
       expect(titles.contains('Automix'), !web);
     });
 
-    testWidgets('$label: Library shows Downloads / Local Music only on the phone', (t) async {
+    testWidgets('$label: Library shows Downloads everywhere, Local Music only on the phone', (t) async {
       debugPretendWeb = web;
       await show(t, const LibraryScreen());
-      expect(find.text('Downloads'), web ? findsNothing : findsOneWidget);
+      // Downloads stays on web too: Download All saves to the browser
+      // folder and this row is where the list/progress lives.
+      expect(find.text('Downloads'), findsOneWidget);
       expect(find.text('Local Music'), web ? findsNothing : findsOneWidget);
     });
 
