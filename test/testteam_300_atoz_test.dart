@@ -76,7 +76,10 @@ void main() {
       expect(gains.first, greaterThan(3), reason: 'sabse neeche wala band boost');
       lab.eqOn = false;
       final off = (lab.nativeConfig()['gains'] as List).cast<double>();
-      expect(off, everyElement(0), reason: 'EQ off = koi gain nahi');
+      // EQ off par loudness bass shelf rehta hai (3.0.2); dono off = flat.
+      expect(off.first, greaterThan(2.5), reason: 'EQ off, loudness bass on');
+      lab.loudOn = false;
+      expect((lab.nativeConfig()['gains'] as List).cast<double>(), everyElement(0), reason: 'EQ+loudness off = koi gain nahi');
     });
   });
 
@@ -113,7 +116,7 @@ void main() {
       expect(SoundCaps.ios.loudness, isFalse, reason: 'iPhone loudness gap — checklist mein flag');
       // Web (iPhone browser) par EQ WebAudio graph se chalta hai (3.0).
       expect(SoundCaps.web.eq, isTrue);
-      expect(SoundCaps.web.loudness, isFalse, reason: 'web loudness gap — checklist mein flag');
+      expect(SoundCaps.web.loudness, isTrue, reason: '3.0.2 web loudness+bass graph mein');
     });
   });
 

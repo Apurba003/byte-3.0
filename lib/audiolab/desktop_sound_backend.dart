@@ -36,6 +36,10 @@ class DesktopSoundBackend extends SoundBackend {
     await ByteDesktopAudio.setLoudnessBoostDb(
       !ByteDesktopAudio.filtersSupported && lab.loudOn ? lab.loudBoost.clamp(0.0, 6.0) : 0,
     );
+    // Bass proportional to the boost: in the filter chain where filters
+    // run (Linux, mpv lowshelf before the limiter); on Windows kept with
+    // the volume boost (no shelf filter in the bundled player).
+    ByteDesktopAudio.setLoudnessBassDb(lab.loudBassDb);
     await ByteDesktopAudio.setEffects(caps.eq ? mpvFilterGraph(lab) : '');
   }
 

@@ -440,8 +440,18 @@
           }
           var pre = ctx.createGain();
           prev.connect(pre);
-          pre.connect(ctx.destination);
-          var chain = { filters: filters, pre: pre };
+          // Limiter guard: loudness boost + bass shelf can push peaks
+          // over; a fast compressor at -1 dB catches them so the song
+          // never clips (same ceiling as Android/Linux).
+          var lim = ctx.createDynamicsCompressor();
+          lim.threshold.value = -1;
+          lim.knee.value = 0;
+          lim.ratio.value = 20;
+          lim.attack.value = 0.002;
+          lim.release.value = 0.1;
+          pre.connect(lim);
+          lim.connect(ctx.destination);
+          var chain = { filters: filters, pre: pre, lim: lim };
           chains.set(el, chain);
           applyChain(chain);
         } catch (e) { /* already routed elsewhere: song plays plain */ }

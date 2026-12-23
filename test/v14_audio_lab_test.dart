@@ -81,7 +81,12 @@ void main() {
       lab.applyPreset('Bass Booster');
       lab.eqOn = false;
       final c = lab.nativeConfig();
-      expect((c['gains'] as List).every((g) => g == 0), isTrue);
+      // EQ off par bhi loudness ka bass shelf gains mein hai (3.0.2);
+      // dono off hon tabhi flat.
+      expect((c['gains'] as List).first as double, greaterThan(2.5));
+      lab.loudOn = false;
+      expect((lab.nativeConfig()['gains'] as List).every((g) => g == 0), isTrue);
+      lab.loudOn = true;
       // Loudness is on by default (3.0.1): its +4 dB boost is the input gain.
       expect(c['inputGain'], 4);
       lab.eqOn = true;

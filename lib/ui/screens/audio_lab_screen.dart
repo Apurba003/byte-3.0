@@ -556,7 +556,7 @@ class LabEffectsScreen extends StatelessWidget {
         const GroupLabel('Loudness'),
         GroupCard(
           children: [
-            _sw('Loudness', caps.loudness ? 'Louder and fuller, never clipping' : caps.note, caps.loudness && lab.loudOn, caps.loudness ? (v) => lab.loudOn = v : null, key: const ValueKey('fx-loud')),
+            _sw('Loudness', caps.loudness ? 'Louder, bass grows with the boost, never clipping' : caps.note, caps.loudness && lab.loudOn, caps.loudness ? (v) => lab.loudOn = v : null, key: const ValueKey('fx-loud')),
             _Chips<LoudMode>(LoudMode.values, lab.loudMode, (m) => switch (m) {
               LoudMode.gentle => 'Gentle',
               LoudMode.punchy => 'Punchy',

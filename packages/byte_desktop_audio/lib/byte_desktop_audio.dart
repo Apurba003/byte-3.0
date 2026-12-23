@@ -118,6 +118,18 @@ class ByteDesktopAudio extends JustAudioPlatform {
   /// controlled. 0 = untouched.
   static double loudnessBoostDb = 0;
 
+  /// 3.0.2: the bass that rides the loudness boost (proportional low
+  /// shelf, capped +6 dB). Where filters run (Linux) the shelf is in
+  /// the Audio Lab chain itself; on Windows the bundled player has no
+  /// shelf filter, so this value is kept alongside the volume boost —
+  /// the boost raises the bass with everything else, and the shelf
+  /// joins automatically if a filter-capable player is ever shipped.
+  static double loudnessBassDb = 0;
+
+  static void setLoudnessBassDb(double db) {
+    loudnessBassDb = db.clamp(0.0, 6.0).toDouble();
+  }
+
   /// Player volume (0..200) for a just_audio [volume] (0..1) with the
   /// current loudness boost. Pure, unit-tested.
   @visibleForTesting

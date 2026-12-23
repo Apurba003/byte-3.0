@@ -31,6 +31,11 @@ String mpvFilterGraph(AudioLab lab) {
       f.add('$kind=f=${n.f.round()}:t=q:w=${_n(n.q.clamp(0.1, 10.0))}:g=${_n(n.g)}');
     }
   }
+  // Loudness bass: proportional low shelf, before the loudness
+  // compressor/limiter below so the extra low end can never clip.
+  if (lab.loudBassDb > 0.01) {
+    f.add('lowshelf=f=${AudioLab.loudBassFreq.round()}:t=q:w=0.71:g=${_n(lab.loudBassDb)}');
+  }
   if (lab.reverbOn) {
     final size = lab.rv('size'), damp = lab.rv('damping');
     final wet = (lab.rv('mix') * lab.rv('wet')).clamp(0.0, 1.0);

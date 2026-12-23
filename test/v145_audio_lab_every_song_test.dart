@@ -209,7 +209,7 @@ void main() {
       final host = {...mySound(), 'semis': -2.0, 'xfOn': true};
       expect(SoundCaps.android.skippedIn(host), isEmpty);
       expect(SoundCaps.ios.skippedIn(host), ['reverb', 'loudness', 'crossfeed', 'pitch']);
-      expect(SoundCaps.web.skippedIn(host), ['reverb', 'loudness', 'crossfeed', 'balance', 'pitch']);
+      expect(SoundCaps.web.skippedIn(host), ['reverb', 'crossfeed', 'balance', 'pitch']);
       expect(SoundCaps.desktop.skippedIn(host), isEmpty);
     });
 

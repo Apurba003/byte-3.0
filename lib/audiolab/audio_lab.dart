@@ -384,6 +384,22 @@ class AudioLab extends ChangeNotifier {
   double get loudComp => _g('ldComp', loudModes[loudMode]!.comp);
   set loudComp(double v) => _s('ldComp', v.clamp(0.0, 1.0));
 
+  /// True when the user switched Loudness himself (not just the default).
+  /// Web uses this: default-on loudness must not route the WebAudio graph
+  /// (iPhone lock-screen playback stays plain); an explicit on does.
+  bool get loudOnExplicit => _m['ldOn'] == true;
+
+  // 3.0.2 (Apu: loudness ke saath bass bhi lagatar badhe): the loudness
+  // boost carries a proportional low-shelf bass — 75% of the boost in
+  // dB, capped +6 dB, shelf at 100 Hz — so turning Loudness up keeps
+  // raising the bass with it. The limiter that already guards the boost
+  // (Android/Linux/web) guards the bass too; off = no bass.
+  static const loudBassRatio = 0.75;
+  static const loudBassMaxDb = 6.0;
+  static const loudBassFreq = 100.0;
+  double get loudBassDb => loudOn ? (loudBoost * loudBassRatio).clamp(0.0, loudBassMaxDb).toDouble() : 0;
+  EqNode get loudBassNode => EqNode(EqNodeType.lowShelf, loudBassFreq, loudBassDb, 0.71);
+
   // ── Crossfeed ("spatial" for headphones) ──
   bool get crossfeedOn => _g('xfOn', false);
   set crossfeedOn(bool v) => _s('xfOn', v);
@@ -443,10 +459,19 @@ class AudioLab extends ChangeNotifier {
     final b = EqMath.bands(nodes);
     final ld = loudOn;
     final xfOn = crossfeedOn && !crossfeedSpeakers;
+    // Loudness bass rides the same band gains (Android's processor runs
+    // them whenever loudness/limiter is on, EQ or not), shelf curve
+    // sampled at each band's middle like the EQ curve.
+    final bass = loudBassNode;
+    final gains = [
+      for (var i = 0; i < b.gains.length; i++)
+        double.parse(((eqOn ? b.gains[i] : 0) + (bass.g > 0 ? EqMath.nodeDb(bass, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i])) : 0)).toStringAsFixed(2)),
+    ];
     return {
       'eqOn': eqOn,
       'cutoffs': b.cutoffs,
-      'gains': eqOn ? b.gains : List<double>.filled(b.gains.length, 0),
+      'gains': gains,
+      'loudBassDb': loudBassDb,
       'inputGain': effectivePreamp + (ld ? loudBoost : 0),
       'mbcOn': ld,
       'ratio': 1 + loudComp * 5,

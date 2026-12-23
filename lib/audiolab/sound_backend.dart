@@ -46,7 +46,7 @@ class SoundCaps {
 
   static const android = SoundCaps(eq: true, preamp: true, reverb: true, loudness: true, crossfeed: true, mono: true, balance: true, pitch: true, keepPitch: true, surround: true, place: 'on this phone');
   static const ios = SoundCaps(eq: true, mono: true, balance: true, place: 'on iPhone');
-  static const web = SoundCaps(eq: true, preamp: true, place: 'in the browser');
+  static const web = SoundCaps(eq: true, preamp: true, loudness: true, place: 'in the browser');
   static const mac = SoundCaps(place: 'on this Mac');
 
   /// Windows / Linux with the desktop player's audio filters.
@@ -226,12 +226,17 @@ class IosSoundBackend extends SoundBackend {
 /// web/index.html (window.__byteEq). The Audio Lab curve is sent as 10
 /// bands + preamp, exactly like the iPhone tap; while it's on, the
 /// classic equalizer (which shares the graph) leaves it alone.
+/// Loudness rides the same graph (boost as preamp, capped +6 dB, plus
+/// the proportional bass shelf in the band gains; a limiter compressor
+/// in the graph guards clipping) — but only when the user switched it
+/// on himself: default-on loudness must not route the graph, or iPhone
+/// lock-screen playback would leave the plain element path.
 class WebSoundBackend extends SoundBackend {
   static const bands = IosSoundBackend.bands;
   @override
   SoundCaps get caps => SoundCaps.web;
 
-  /// True while the Audio Lab equalizer owns the graph.
+  /// True while the Audio Lab equalizer/loudness owns the graph.
   static bool labOwnsEq = false;
 
   /// The classic equalizer puts its own setting back (main.dart wires it).
@@ -240,17 +245,24 @@ class WebSoundBackend extends SoundBackend {
   /// What was last sent (tests).
   Map<String, Object?>? lastEq;
 
-  static List<double> gainsFor(AudioLab lab) => IosSoundBackend.gainsFor(lab);
+  /// Band gains: EQ curve (when on) + loudness bass shelf (when loudness
+  /// is explicitly on), each clamped like the iPhone tap.
+  static List<double> gainsFor(AudioLab lab) => [
+    for (final f in bands)
+      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) + (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0)).clamp(-15.0, 15.0).toDouble(),
+  ];
 
   @override
   Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
-    final on = lab.eqOn;
+    final loud = lab.loudOnExplicit;
+    final on = lab.eqOn || loud;
     final was = labOwnsEq;
     labOwnsEq = on;
     if (on) {
       final gains = gainsFor(lab);
-      lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': lab.effectivePreamp};
-      WebEqBridge.setEq(enabled: true, freqs: bands, gains: gains, preampDb: lab.effectivePreamp);
+      final preamp = lab.effectivePreamp + (loud ? lab.loudBoost.clamp(0.0, 6.0).toDouble() : 0);
+      lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': preamp};
+      WebEqBridge.setEq(enabled: true, freqs: bands, gains: gains, preampDb: preamp);
     } else if (was) {
       lastEq = {'enabled': false, 'freqs': bands, 'gains': List<double>.filled(bands.length, 0), 'preampDb': 0.0};
       WebEqBridge.setEq(enabled: false, freqs: bands, gains: List<double>.filled(bands.length, 0));
