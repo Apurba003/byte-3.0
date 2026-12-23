@@ -288,9 +288,13 @@ void main() {
     expect(sv.spotifySync.imported(acc.ls.first), isNull);
 
     await tester.tap(gym);
-    for (var i = 0; i < 8; i++) {
+    // Import + navigation is async; on a slow CI runner (Windows shard)
+    // 8 short pumps were not always enough for PlaylistScreen to appear.
+    // Wait until it actually shows, up to a generous bound.
+    for (var i = 0; i < 60; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump(const Duration(milliseconds: 150));
+      if (find.byType(PlaylistScreen, skipOffstage: false).evaluate().isNotEmpty) break;
     }
     expect(acc.reads, 1);
     expect(sv.spotifySync.imported(acc.ls.first)!.items.length, 3);
@@ -306,7 +310,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('3 songs'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home-spotify-pl_gym')));
-    await tester.pump(const Duration(milliseconds: 600));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+      if (find.byType(PlaylistScreen, skipOffstage: false).evaluate().isNotEmpty) break;
+    }
     expect(acc.reads, 1, reason: 'imported: opens instantly');
     expect(sv.player.current.value, isNull);
     expect(find.byType(PlaylistScreen, skipOffstage: false), findsWidgets);
