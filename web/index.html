@@ -394,6 +394,11 @@
     window.__byteEq = (function () {
       var ctx = null;
       var state = { enabled: false, freqs: [], gains: [], preampDb: 0 };
+      // 4.0 Spatial Audio (Byte ki apni implementation): mid-side width
+      // matrix + Haas delay + halka feedback room, limiter se pehle.
+      var spatial = { width: 1, haasMs: 0, room: 0, compDb: 0, rotateHz: 0, rotateDepth: 0 };
+      // 4.0 Crossfeed: low-passed dusri side halki mix (headphone).
+      var crossfeed = { amount: 0, db: -6, hz: 700 };
       var chains = new Map();
       function safeSrc(u) {
         try {
@@ -421,6 +426,30 @@
           } catch (e) {}
         });
         try { c.pre.gain.setTargetAtTime(Math.pow(10, (state.enabled ? state.preampDb : 0) / 20), t, 0.03); } catch (e) {}
+        // Mid-side matrix: outL = a*L + b*R, outR = b*L + a*R jaha
+        // a = comp*(1+k)/2, b = comp*(1-k)/2 (k=1, comp=1 = untouched).
+        try {
+          var k = state.enabled ? spatial.width : 1;
+          var comp = Math.pow(10, (state.enabled ? spatial.compDb : 0) / 20);
+          var a = comp * (1 + k) / 2, b = comp * (1 - k) / 2;
+          c.gLL.gain.setTargetAtTime(a, t, 0.03);
+          c.gRL.gain.setTargetAtTime(b, t, 0.03);
+          c.gLR.gain.setTargetAtTime(b, t, 0.03);
+          c.gRR.gain.setTargetAtTime(a, t, 0.03);
+          c.haas.delayTime.setTargetAtTime(state.enabled ? spatial.haasMs / 1000 : 0, t, 0.03);
+          c.wet.gain.setTargetAtTime(state.enabled ? spatial.room : 0, t, 0.05);
+          // Crossfeed level + head-shadow low-pass, norm ke saath taaki
+          // mix se level na badhe.
+          var xf = state.enabled ? crossfeed.amount * Math.pow(10, crossfeed.db / 20) : 0;
+          var xg = xf / (1 + xf);
+          c.xfLR.gain.setTargetAtTime(xg, t, 0.05);
+          c.xfRL.gain.setTargetAtTime(xg, t, 0.05);
+          c.xfLpL.frequency.setTargetAtTime(crossfeed.hz || 700, t, 0.05);
+          c.xfLpR.frequency.setTargetAtTime(crossfeed.hz || 700, t, 0.05);
+          // 8D rotation: LFO -> panner.pan, slow chakkar.
+          c.lfo.frequency.setTargetAtTime(state.enabled && spatial.rotateHz > 0 ? spatial.rotateHz : 0.0001, t, 0.1);
+          c.lfoGain.gain.setTargetAtTime(state.enabled ? (spatial.rotateDepth || 0) : 0, t, 0.1);
+        } catch (e) {}
       }
       function route(el) {
         if (!el || chains.has(el) || !safeSrc(el.currentSrc || el.src)) return;
@@ -440,6 +469,31 @@
           }
           var pre = ctx.createGain();
           prev.connect(pre);
+          // Spatial stage: splitter -> 4-gain mid-side matrix -> merger,
+          // right side Haas delay se hokar; room tap merger se limiter tak.
+          var split = ctx.createChannelSplitter(2);
+          var merge = ctx.createChannelMerger(2);
+          var gLL = ctx.createGain(), gRL = ctx.createGain(), gLR = ctx.createGain(), gRR = ctx.createGain();
+          var haas = ctx.createDelay(0.05);
+          pre.connect(split);
+          split.connect(gLL, 0); split.connect(gLR, 0);
+          split.connect(gRL, 1); split.connect(gRR, 1);
+          gLL.connect(merge, 0, 0); gRL.connect(merge, 0, 0);
+          gLR.connect(haas); gRR.connect(haas);
+          haas.connect(merge, 0, 1);
+          // Crossfeed: har side low-pass hokar dusri side mein halki mix.
+          var xfLpL = ctx.createBiquadFilter(); xfLpL.type = 'lowpass'; xfLpL.frequency.value = 700;
+          var xfLpR = ctx.createBiquadFilter(); xfLpR.type = 'lowpass'; xfLpR.frequency.value = 700;
+          var xfLR = ctx.createGain(); xfLR.gain.value = 0;
+          var xfRL = ctx.createGain(); xfRL.gain.value = 0;
+          split.connect(xfLpL, 0); xfLpL.connect(xfLR); xfLR.connect(merge, 0, 1);
+          split.connect(xfLpR, 1); xfLpR.connect(xfRL); xfRL.connect(merge, 0, 0);
+          // 8D: stereo panner + slow LFO (depth 0 = centre, koi asar nahi).
+          var panner = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+          var lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.0001;
+          var lfoGain = ctx.createGain(); lfoGain.gain.value = 0;
+          if (panner.pan) { lfo.connect(lfoGain); lfoGain.connect(panner.pan); }
+          try { lfo.start(); } catch (e) {}
           // Limiter guard: loudness boost + bass shelf can push peaks
           // over; a fast compressor at -1 dB catches them so the song
           // never clips (same ceiling as Android/Linux).
@@ -449,9 +503,23 @@
           lim.ratio.value = 20;
           lim.attack.value = 0.001;
           lim.release.value = 0.12;
-          pre.connect(lim);
+          merge.connect(panner);
+          panner.connect(lim);
+          // Halka room: low-passed feedback delay, wet mix spatial.room.
+          var roomLp = ctx.createBiquadFilter();
+          roomLp.type = 'lowpass'; roomLp.frequency.value = 3600;
+          var roomDelay = ctx.createDelay(0.5);
+          roomDelay.delayTime.value = 0.11;
+          var roomFb = ctx.createGain(); roomFb.gain.value = 0.32;
+          var wet = ctx.createGain(); wet.gain.value = 0;
+          merge.connect(roomLp);
+          roomLp.connect(roomDelay);
+          roomDelay.connect(roomFb);
+          roomFb.connect(roomLp);
+          roomDelay.connect(wet);
+          wet.connect(panner);
           lim.connect(ctx.destination);
-          var chain = { filters: filters, pre: pre, lim: lim };
+          var chain = { filters: filters, pre: pre, lim: lim, gLL: gLL, gRL: gRL, gLR: gLR, gRR: gRR, haas: haas, wet: wet, xfLpL: xfLpL, xfLpR: xfLpR, xfLR: xfLR, xfRL: xfRL, panner: panner, lfo: lfo, lfoGain: lfoGain };
           chains.set(el, chain);
           applyChain(chain);
         } catch (e) { /* already routed elsewhere: song plays plain */ }
@@ -464,6 +532,14 @@
         set: function (enabled, freqs, gains, preampDb) {
           state = { enabled: !!enabled, freqs: freqs || [], gains: gains || [], preampDb: preampDb || 0 };
           if (state.enabled) { ensureCtx(); routeAll(); }
+          chains.forEach(applyChain);
+        },
+        spatial: function (width, haasMs, room, compDb, rotateHz, rotateDepth) {
+          spatial = { width: width || 1, haasMs: haasMs || 0, room: room || 0, compDb: compDb || 0, rotateHz: rotateHz || 0, rotateDepth: rotateDepth || 0 };
+          chains.forEach(applyChain);
+        },
+        crossfeed: function (amount, db, hz) {
+          crossfeed = { amount: amount || 0, db: db == null ? -6 : db, hz: hz || 700 };
           chains.forEach(applyChain);
         },
         // A song started playing: route its element (EQ on) and keep

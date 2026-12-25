@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../motion.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -39,6 +41,7 @@ List<Widget> _songSlivers(List<Item> items, {bool durations = true, Widget Funct
     itemCount: items.length,
     itemBuilder: (c, i) => SongTile(
       item: items[i],
+      entranceIndex: i,
       showDuration: false,
       trailing: trailing?.call(items[i], i) ?? (durations && items[i].durationSec != null ? _Dur(items[i].durationSec!) : null),
       onTap: () => Services.i.player.playItems(items, start: i),
@@ -81,8 +84,7 @@ class HistoryScreen extends StatelessWidget {
               ),
           ],
           slivers: [
-            if (!Services.i.settings.saveHistory)
-              const SliverToBoxAdapter(child: EmptyNote('History is paused (Settings → Your data).')),
+            if (!Services.i.settings.saveHistory) const SliverToBoxAdapter(child: EmptyNote('History is paused (Settings → Your data).')),
             if (h.isEmpty)
               const SliverToBoxAdapter(child: EmptyNote('Songs you play show up here.', icon: Icons.history_rounded))
             else
@@ -95,7 +97,7 @@ class HistoryScreen extends StatelessWidget {
 }
 
 Future<bool> confirm(BuildContext context, String title, String body, {String action = 'OK', bool destructive = true}) async {
-  final r = await showDialog<bool>(
+  final r = await showByteDialog<bool>(
     context: context,
     builder: (ctx) => GlassDialog(
       title: Text(title),
@@ -104,7 +106,10 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ac
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(action, style: TextStyle(color: destructive ? const Color(0xFFFF3B30) : null, fontWeight: FontWeight.w600)),
+          child: Text(
+            action,
+            style: TextStyle(color: destructive ? const Color(0xFFFF3B30) : null, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     ),
@@ -165,7 +170,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             ),
             if (recs.isEmpty)
               SliverToBoxAdapter(
-                child: EmptyNote(kIsWeb ? 'No downloaded tracks yet. Downloaded songs go to your browser\'s Downloads folder.' : 'No downloaded tracks'),
+                child: EmptyNote(
+                  kIsWeb ? 'No downloaded tracks yet. Downloaded songs go to your browser\'s Downloads folder.' : 'No downloaded tracks',
+                ),
               )
             else
               ..._songSlivers(items),
@@ -204,7 +211,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       listenable: s.library,
       builder: (context, _) {
         var items = s.library.localTracks;
-        if (s.settings.filterShortAudio) items = items.where((i) => (i.durationSec ?? 31) >= 30 && !i.id.toLowerCase().endsWith('.wav')).toList();
+        if (s.settings.filterShortAudio)
+          items = items.where((i) => (i.durationSec ?? 31) >= 30 && !i.id.toLowerCase().endsWith('.wav')).toList();
         return SubPage(
           title: 'Local Music',
           largeTitle: false,
@@ -219,7 +227,13 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                 title: 'Local Music',
                 subtitle: items.isEmpty ? 'Songs on this phone' : '${songCount(items.length)} on this phone',
                 buttons: items.isEmpty
-                    ? [PillButton(icon: Icons.search_rounded, label: busy ? 'Scanning…' : 'Find songs on this phone', onTap: busy ? null : () => _run(() => s.local.scanDevice()))]
+                    ? [
+                        PillButton(
+                          icon: Icons.search_rounded,
+                          label: busy ? 'Scanning…' : 'Find songs on this phone',
+                          onTap: busy ? null : () => _run(() => s.local.scanDevice()),
+                        ),
+                      ]
                     : [
                         PillButton(icon: Icons.play_arrow_rounded, label: 'Play', filled: true, onTap: () => s.player.playItems(items)),
                         PillButton(icon: Icons.shuffle_rounded, label: 'Shuffle', onTap: () => s.player.playItems(items, shuffle: true)),
@@ -263,7 +277,10 @@ class SpotifyScreen extends StatelessWidget {
             ),
             SliverToBoxAdapter(
               child: _ListRow(
-                art: Container(color: p.grouped, child: Icon(Icons.add_link_rounded, color: p.label, size: 30)),
+                art: Container(
+                  color: p.grouped,
+                  child: Icon(Icons.add_link_rounded, color: p.label, size: 30),
+                ),
                 title: 'Import a playlist',
                 sub: 'Link, song list or file',
                 onTap: () => showImportSheet(context),
@@ -271,7 +288,10 @@ class SpotifyScreen extends StatelessWidget {
             ),
             SliverToBoxAdapter(
               child: _ListRow(
-                art: Container(color: p.grouped, child: Icon(Icons.login_rounded, color: p.label, size: 28)),
+                art: Container(
+                  color: p.grouped,
+                  child: Icon(Icons.login_rounded, color: p.label, size: 28),
+                ),
                 title: Services.i.spotify.connected ? 'My Spotify playlists' : 'Log in with Spotify',
                 sub: Services.i.spotify.connected ? Services.i.spotify.userName : 'Private playlists and Liked Songs',
                 onTap: () => pushPage(context, const SpotifyAccountScreen()),
@@ -311,14 +331,27 @@ class _ListRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 58, height: 58, child: art)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(width: 58, height: 58, child: art),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.body.copyWith(color: p.label)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.sub.copyWith(color: p.secondary)),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.body.copyWith(color: p.label),
+                  ),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.sub.copyWith(color: p.secondary),
+                  ),
                 ],
               ),
             ),
@@ -380,7 +413,9 @@ class LikedScreen extends StatelessWidget {
         final p = BytePalette.of(context);
         // Download-all state: already-downloaded songs are skipped by enqueue.
         final downloadable = items.where((it) => it.isPlayable && !it.isLocal).toList();
-        final downloaded = downloadable.where((it) => s.library.isDownloaded(it.id) || s.downloads.task(it.id)?.state == DlState.done).length;
+        final downloaded = downloadable
+            .where((it) => s.library.isDownloaded(it.id) || s.downloads.task(it.id)?.state == DlState.done)
+            .length;
         final tasks = [for (final it in downloadable) s.downloads.task(it.id)].nonNulls.toList();
         final active = tasks.where((t) => t.state == DlState.queued || t.state == DlState.running).length;
         final failed = tasks.where((t) => t.state == DlState.failed && !s.library.isDownloaded(t.item.id)).length;
@@ -398,13 +433,17 @@ class LikedScreen extends StatelessWidget {
           title: 'Liked Songs',
           largeTitle: false,
           actions: [
-            if (items.isNotEmpty && s.downloads.supported)
-              BarIcon(Icons.download_rounded, tooltip: 'Download all', onTap: downloadAll),
+            if (items.isNotEmpty && s.downloads.supported) BarIcon(Icons.download_rounded, tooltip: 'Download all', onTap: downloadAll),
           ],
           slivers: [
             SliverToBoxAdapter(
               child: TileHeader(
-                tile: _iconTile(context, Icons.favorite_rounded, colors: const [Color(0xFF6A3DF0), Color(0xFF3F8CFF)], iconColor: Colors.white),
+                tile: _iconTile(
+                  context,
+                  Icons.favorite_rounded,
+                  colors: const [Color(0xFF6A3DF0), Color(0xFF3F8CFF)],
+                  iconColor: Colors.white,
+                ),
                 title: 'Liked Songs',
                 subtitle: listSummary(items).isEmpty ? songCount(items.length) : listSummary(items),
                 buttons: items.isEmpty
@@ -445,8 +484,8 @@ class LikedScreen extends StatelessWidget {
                         value: downloadable.isEmpty
                             ? null
                             : ((downloaded + tasks.where((t) => t.state == DlState.running).fold(0.0, (a, t) => a + t.progress)) /
-                                    downloadable.length)
-                                .clamp(0.0, 1.0),
+                                      downloadable.length)
+                                  .clamp(0.0, 1.0),
                         color: p.accent,
                         backgroundColor: p.separator,
                       ),
@@ -479,10 +518,17 @@ class LaterScreen extends StatelessWidget {
           slivers: [
             SliverToBoxAdapter(
               child: TileHeader(
-                tile: _iconTile(context, Icons.podcasts_rounded, colors: const [Color(0xFFE5245C), Color(0xFF8E44D9)], iconColor: Colors.white),
+                tile: _iconTile(
+                  context,
+                  Icons.podcasts_rounded,
+                  colors: const [Color(0xFFE5245C), Color(0xFF8E44D9)],
+                  iconColor: Colors.white,
+                ),
                 title: 'Episodes for Later',
                 subtitle: eps.isEmpty ? 'Your queued episodes' : '${eps.length} episodes',
-                buttons: eps.isEmpty ? const [] : [PillButton(icon: Icons.play_arrow_rounded, label: 'Play all', filled: true, onTap: () => s.player.playItems(eps))],
+                buttons: eps.isEmpty
+                    ? const []
+                    : [PillButton(icon: Icons.play_arrow_rounded, label: 'Play all', filled: true, onTap: () => s.player.playItems(eps))],
               ),
             ),
             if (eps.isEmpty)
@@ -532,12 +578,19 @@ class _ReplayScreenState extends State<ReplayScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: dark ? const [Color(0xFF2A1B45), Color(0xFF120D1C), Colors.black] : const [Color(0xFFC3A9EC), Color(0xFFE9DDF8), Color(0xFFF7F2FC)],
+                colors: dark
+                    ? const [Color(0xFF2A1B45), Color(0xFF120D1C), Colors.black]
+                    : const [Color(0xFFC3A9EC), Color(0xFFE9DDF8), Color(0xFFF7F2FC)],
               ),
             ),
           ),
           actions: [
-            if (top.isNotEmpty) BarIcon(Icons.play_arrow_rounded, tooltip: 'Play your Replay', onTap: () => s.player.playItems(top.map((e) => e.item).toList())),
+            if (top.isNotEmpty)
+              BarIcon(
+                Icons.play_arrow_rounded,
+                tooltip: 'Play your Replay',
+                onTap: () => s.player.playItems(top.map((e) => e.item).toList()),
+              ),
             if (years.length > 1)
               PopupMenuButton<int>(
                 tooltip: 'Year',
@@ -554,7 +607,9 @@ class _ReplayScreenState extends State<ReplayScreen> {
               ),
             ),
             if (st.isEmpty)
-              const SliverToBoxAdapter(child: EmptyNote('Play some music — your top songs, artists and albums appear here.', icon: Icons.insights_rounded))
+              const SliverToBoxAdapter(
+                child: EmptyNote('Play some music — your top songs, artists and albums appear here.', icon: Icons.insights_rounded),
+              )
             else ...[
               const SliverToBoxAdapter(child: SectionTitle('Top songs')),
               SliverList.builder(
@@ -595,7 +650,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
       value: '${g[i].plays}',
       onTap: g[i].id == null
           ? null
-          : () => openItem(context, Item(kind: circle ? ItemKind.artist : ItemKind.album, id: g[i].id!, title: g[i].name, thumb: g[i].thumb)),
+          : () =>
+                openItem(context, Item(kind: circle ? ItemKind.artist : ItemKind.album, id: g[i].id!, title: g[i].name, thumb: g[i].thumb)),
     ),
   );
 }
@@ -619,7 +675,11 @@ class _RankRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 30,
-              child: Text('$rank', textAlign: TextAlign.center, style: BT.bodyStrong.copyWith(color: rank == 1 ? p.accent : p.secondary)),
+              child: Text(
+                '$rank',
+                textAlign: TextAlign.center,
+                style: BT.bodyStrong.copyWith(color: rank == 1 ? p.accent : p.secondary),
+              ),
             ),
             const SizedBox(width: 8),
             art,
@@ -628,8 +688,18 @@ class _RankRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.body.copyWith(color: p.label)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.sub.copyWith(color: p.secondary)),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.body.copyWith(color: p.label),
+                  ),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.sub.copyWith(color: p.secondary),
+                  ),
                 ],
               ),
             ),
@@ -643,4 +713,5 @@ class _RankRow extends StatelessWidget {
 }
 
 /// Path helper kept for the local-music filter (file name of an item).
-String fileNameOf(Item it) => it.isDav ? Uri.decodeComponent(it.id.split('/').last) : (it.isLocal ? it.id.substring(6).split(Platform.pathSeparator).last : it.title);
+String fileNameOf(Item it) =>
+    it.isDav ? Uri.decodeComponent(it.id.split('/').last) : (it.isLocal ? it.id.substring(6).split(Platform.pathSeparator).last : it.title);

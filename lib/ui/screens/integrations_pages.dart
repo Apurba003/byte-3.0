@@ -378,6 +378,7 @@ class _DavFolderScreenState extends State<DavFolderScreen> {
                   for (final (i, it) in songs.indexed)
                     SongTile(
                       item: it,
+                      entranceIndex: i,
                       onTap: () => Services.i.player.playItems(songs, start: i),
                     ),
                   const SizedBox(height: 140),

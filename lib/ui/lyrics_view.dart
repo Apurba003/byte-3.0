@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'motion.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -69,7 +70,7 @@ class _HiddenInFullScreen extends StatelessWidget {
       // scrolling folds the controls only on a phone-sized player
       final full = LyricsPane.idle.value || (LyricsPane.browsing.value && MediaQuery.sizeOf(context).width < 820);
       return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
+        duration: ByteMotion.dur(context, const Duration(milliseconds: 220)),
         child: full ? const SizedBox(key: ValueKey('lyrics-tools-hidden'), width: double.infinity) : KeyedSubtree(key: const ValueKey('lyrics-tools'), child: child),
       );
     },
@@ -294,7 +295,7 @@ class _LyricsPaneState extends State<LyricsPane> {
     return Stack(
       children: [
         Positioned.fill(
-          child: AnimatedSwitcher(duration: const Duration(milliseconds: 350), switchInCurve: Curves.easeOut, child: child),
+          child: AnimatedSwitcher(duration: ByteMotion.dur(context, const Duration(milliseconds: 350)), switchInCurve: Curves.easeOut, child: child),
         ),
         if (widget.tools && hasWords)
           Positioned(
@@ -360,7 +361,7 @@ class _LyricsPaneState extends State<LyricsPane> {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
                             child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 250),
+                              duration: ByteMotion.dur(context, const Duration(milliseconds: 250)),
                               child: Text(
                                 lyricsCaption(raw!.shiftedMs == null ? raw!.source : '${raw!.source} · lined up with this version', look: look, working: working, language: LyricsTranslatorNames.name(Services.i.settings.translationLanguage)),
                                 key: ValueKey('cap$working$look'),
@@ -1237,17 +1238,17 @@ class _LineView extends StatelessWidget {
           // 2.0.28: only lines near the active one animate. Every line
           // restarting opacity/scale/blur tweens on each lyric change
           // was periodic jank on tablets (beech-beech mein lag).
-          duration: d <= 4 ? const Duration(milliseconds: 450) : Duration.zero,
+          duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 450)) : Duration.zero,
           curve: Curves.easeOut,
           opacity: opacity,
           child: AnimatedScale(
             scale: isActive ? 1.0 : 0.93,
             alignment: Alignment.centerLeft,
-            duration: d <= 4 ? const Duration(milliseconds: 550) : Duration.zero,
+            duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 550)) : Duration.zero,
             curve: Curves.easeOutBack,
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: blur),
-              duration: d <= 4 ? const Duration(milliseconds: 450) : Duration.zero,
+              duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 450)) : Duration.zero,
               builder: (context, b, child) => b < 0.05
                   ? child!
                   : ImageFiltered(
@@ -1309,7 +1310,7 @@ class _BreakDots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 400),
+      duration: ByteMotion.dur(context, const Duration(milliseconds: 400)),
       curve: Curves.easeOut,
       child: !visible
           ? const SizedBox(width: double.infinity)

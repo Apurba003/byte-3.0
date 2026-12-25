@@ -149,6 +149,8 @@ void main() {
     bus.changed();
     await host.setSharing(true);
     final o = g.offer!;
+    // Host ne spatial kabhi chhua nahi (spMode nahi): guest ka apna
+    // spatial rehta hai, isliye skipped mein spatial nahi (audit_404).
     expect(o.skipped, ['reverb', 'loudness', 'crossfeed', 'pitch']);
     expect(o.skippedLine('on iPhone'), "Reverb, loudness, crossfeed and pitch can't play on iPhone; the rest will.");
     await g.accept();

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services.dart';
 import 'art_colors.dart';
+import 'motion.dart';
 import 'widgets.dart';
 
 /// Slowly drifting colour blobs from the album art, under a blurred copy of
@@ -84,8 +85,8 @@ class _ArtBackgroundState extends State<ArtBackground> with SingleTickerProvider
       fit: StackFit.expand,
       children: [
         TweenAnimationBuilder<ArtPaletteTween>(
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 900),
-          curve: Curves.easeInOut,
+          duration: reduce ? Duration.zero : ByteMotion.art + ByteMotion.content,
+          curve: ByteMotion.fade,
           tween: _PalTween(end: ArtPaletteTween(palette)),
           // Legacy mesh gradient = the drifting colour blobs; otherwise a calm
           // top-to-bottom wash of the cover's colours.
@@ -117,9 +118,8 @@ class _ArtBackgroundState extends State<ArtBackground> with SingleTickerProvider
           // — web, Windows, Android — gets the same once-blurred cover.
           RepaintBoundary(
             child: AnimatedSwitcher(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 700),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
+              duration: reduce ? Duration.zero : ByteMotion.art,
+              transitionBuilder: ByteMotion.artSwitch,
               child: BlurredCover(key: ValueKey(it!.id), url: it.thumbAt(226)),
             ),
           ),

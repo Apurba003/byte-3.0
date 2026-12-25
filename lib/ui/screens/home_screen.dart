@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../motion.dart';
+
 import '../../core/models.dart';
 import '../../services.dart';
 import '../art_colors.dart';
+import '../cards/home_hero_card.dart';
 import '../logo.dart';
 import '../mood_card.dart';
 import '../nav.dart';
@@ -146,6 +149,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             // 1.4.4: each logged-in music account's playlists ("From Spotify")
             const SliverToBoxAdapter(child: MusicServiceRows()),
             const SliverToBoxAdapter(child: ImportedRow()),
+            // 4.0 (Apu): bada hero card — repeat/picked gaana, gacha random.
+            SliverToBoxAdapter(child: HomeHeroSection(picked: quick?.items ?? const [])),
             if (failed)
               SliverToBoxAdapter(
                 child: ErrorRetry(
@@ -180,7 +185,10 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                       separatorBuilder: (_, _) => const SizedBox(width: 12),
                       itemBuilder: (c, i) => SizedBox(
                         width: 164,
-                        child: MoodCard(mood: moods[i], onTap: () => pushPage(context, MoodScreen(mood: moods[i]))),
+                        child: MoodCard(
+                          mood: moods[i],
+                          onTap: () => pushPage(context, MoodScreen(mood: moods[i])),
+                        ),
                       ),
                     ),
                   ),
@@ -192,7 +200,9 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
               child: SizedBox(
                 height: 60,
                 child: moreFailed
-                    ? Center(child: TextButton(onPressed: _more, child: const Text('Load more')))
+                    ? Center(
+                        child: TextButton(onPressed: _more, child: const Text('Load more')),
+                      )
                     : cont != null && !failed
                     ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
                     : null,
@@ -220,7 +230,10 @@ class _TopPicks extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: picks.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (c, i) => SizedBox(width: cardW, child: PickCard(caption: picks[i].$1, item: picks[i].$2)),
+        itemBuilder: (c, i) => SizedBox(
+          width: cardW,
+          child: PickCard(caption: picks[i].$1, item: picks[i].$2),
+        ),
       ),
     );
   }
@@ -240,11 +253,13 @@ class _PickCardState extends State<PickCard> {
   @override
   void initState() {
     super.initState();
-    paletteFor(widget.item.thumbAt(226)).then((p) {
-      if (!mounted) return;
-      final h = HSLColor.fromColor(p.primary);
-      setState(() => tone = h.withLightness(h.lightness.clamp(0.16, 0.32)).withSaturation(h.saturation.clamp(0.2, 0.75)).toColor());
-    }).catchError((_) {});
+    paletteFor(widget.item.thumbAt(226))
+        .then((p) {
+          if (!mounted) return;
+          final h = HSLColor.fromColor(p.primary);
+          setState(() => tone = h.withLightness(h.lightness.clamp(0.16, 0.32)).withSaturation(h.saturation.clamp(0.2, 0.75)).toColor());
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -255,7 +270,7 @@ class _PickCardState extends State<PickCard> {
       onTap: () => openItem(context, it, heroTag: tag),
       onLongPress: () => showItemMenu(context, it),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 400),
+        duration: ByteMotion.dur(context, const Duration(milliseconds: 400)),
         decoration: BoxDecoration(color: tone, borderRadius: BorderRadius.circular(14)),
         clipBehavior: Clip.antiAlias,
         child: LayoutBuilder(
@@ -265,7 +280,10 @@ class _PickCardState extends State<PickCard> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: Hero(tag: tag, child: Artwork(it.thumbAt(544), size: c.maxWidth, radius: 0)),
+                child: Hero(
+                  tag: tag,
+                  child: Artwork(it.thumbAt(544), size: c.maxWidth, radius: 0),
+                ),
               ),
               Positioned.fill(
                 child: DecoratedBox(
@@ -287,13 +305,24 @@ class _PickCardState extends State<PickCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(widget.caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13)),
+                    Text(
+                      widget.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
+                    ),
                     const SizedBox(height: 3),
                     Text(
                       it.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600, height: 1.2, letterSpacing: -0.2),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                     if ((it.subtitle ?? it.artistLine).isNotEmpty) ...[
                       const SizedBox(height: 3),

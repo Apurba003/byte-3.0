@@ -1,16 +1,17 @@
 import 'package:byte/ui/style.dart';
 import 'package:byte/ui/theme.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:byte/ui/motion.dart' show BytePageTransitionsBuilder;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Byte 1.4: smoothness rules that are checkable.
+// 4.0: page transition ab Byte ka apna spring builder hai (motion.dart).
 void main() {
   test('every page slides softly; ripples are the soft sparkle kind', () {
     final t = ByteTheme.build(Brightness.dark);
-    expect(t.pageTransitionsTheme.builders[TargetPlatform.android], isA<CupertinoPageTransitionsBuilder>());
+    expect(t.pageTransitionsTheme.builders[TargetPlatform.android], isA<BytePageTransitionsBuilder>());
     expect(t.splashFactory, InkSparkle.splashFactory);
   });
 

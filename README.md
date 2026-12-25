@@ -36,7 +36,7 @@ backend on media_kit / libmpv; Linux needs `sudo apt install libmpv2`). The wind
 `dart run tool/analyze_pcm.dart file.raw` (mono s16le 11025 Hz) prints Automix's analysis; `tool/render_mix.dart` renders a planned blend to WAV.
 `test_e2e/` (needs a local Supabase) and `test_live/` (live services) are run on demand, not by `flutter test`.
 
-Web (iPhone): https://apurba003.github.io/byte-3.0/ — smooth animated glass UI, same Byte account sync and Spotify-style Byte Connect (second phone controls the playing device silently).
+Web (iPhone): https://apurba003.github.io/byte-4.0/ — smooth animated glass UI, same Byte account sync and Spotify-style Byte Connect (second phone controls the playing device silently).
 
 Byte 3.0: catalogue-first high-quality playback on web, Android and Windows, loud clear sound parity, equalizer on every platform, Liked Songs Download All in background, liked songs sync across devices with the same account.
 

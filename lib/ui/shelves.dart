@@ -87,7 +87,7 @@ class PagedSongGrid extends StatelessWidget {
               for (var r = 0; r < 4 && col * 4 + r < items.length; r++)
                 SizedBox(
                   height: rowH,
-                  child: SongTile(item: items[col * 4 + r], dense: true, swipe: false, onTap: () => Services.i.player.playSong(items[col * 4 + r])),
+                  child: SongTile(item: items[col * 4 + r], entranceIndex: col * 4 + r, dense: true, swipe: false, onTap: () => Services.i.player.playSong(items[col * 4 + r])),
                 ),
             ],
           ),
@@ -144,7 +144,7 @@ class _MoreScreenState extends State<_MoreScreen> {
         else if (its.every((i) => i.isPlayable))
           SliverList.builder(
             itemCount: its.length,
-            itemBuilder: (c, i) => SongTile(item: its[i], onTap: () => Services.i.player.playItems(its, start: i)),
+            itemBuilder: (c, i) => SongTile(item: its[i], entranceIndex: i, onTap: () => Services.i.player.playItems(its, start: i)),
           )
         else
           SliverPadding(

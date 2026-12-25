@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../motion.dart';
+
 import '../../core/models.dart';
 import '../../dj/dj_session.dart';
 import '../../dj/for_you.dart';
@@ -33,20 +35,25 @@ class DjScreen extends StatelessWidget {
           final ids = seg.items.map((e) => e.id).toSet();
           rest.addAll(order.skip(pos + 1).where((i) => ids.contains(i.id)));
         }
-        return SubPage(capWidth: true, 
+        return SubPage(
+          capWidth: true,
           title: 'DJ',
           showProfile: false,
-          actions: [
-            BarIcon(Icons.tune_rounded, tooltip: 'DJ settings', onTap: () => pushPage(context, const DjSettingsScreen())),
-          ],
+          actions: [BarIcon(Icons.tune_rounded, tooltip: 'DJ settings', onTap: () => pushPage(context, const DjSettingsScreen()))],
           slivers: [
-            SliverToBoxAdapter(child: _Hero(active: dj.active, starting: dj.starting, segment: seg, line: dj.lastLine, speaking: false)),
+            SliverToBoxAdapter(
+              child: _Hero(active: dj.active, starting: dj.starting, segment: seg, line: dj.lastLine, speaking: false),
+            ),
             const SliverToBoxAdapter(child: TalkToDjCard()),
             if (dj.error != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Text(dj.error!, textAlign: TextAlign.center, style: BT.sub.copyWith(color: p.secondary)),
+                  child: Text(
+                    dj.error!,
+                    textAlign: TextAlign.center,
+                    style: BT.sub.copyWith(color: p.secondary),
+                  ),
                 ),
               ),
             SliverToBoxAdapter(
@@ -86,6 +93,7 @@ class DjScreen extends StatelessWidget {
                 itemBuilder: (c, i) {
                   final tile = SongTile(
                     item: rest[i],
+                    entranceIndex: i,
                     swipe: false,
                     onTap: () {
                       final idx = s.player.queueModel.playOrder.indexWhere((e) => e.id == rest[i].id);
@@ -101,7 +109,12 @@ class DjScreen extends StatelessWidget {
                       tile,
                       Padding(
                         padding: const EdgeInsets.fromLTRB(84, 0, 16, 6),
-                        child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.caption.copyWith(color: p.secondary)),
+                        child: Text(
+                          why,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BT.caption.copyWith(color: p.secondary),
+                        ),
                       ),
                     ],
                   );
@@ -163,58 +176,84 @@ class _Hero extends StatelessWidget {
           radius: 28,
           waves: false,
           child: Stack(
-          children: [
-            Positioned.fill(child: Opacity(opacity: 0.9, child: DjWaves(active: active, speaking: speaking))),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: active ? Colors.white : Colors.white38,
-                          boxShadow: active ? [BoxShadow(color: Colors.white.withValues(alpha: 0.7), blurRadius: 8)] : null,
+            children: [
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0.9,
+                  child: DjWaves(active: active, speaking: speaking),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        AnimatedContainer(
+                          duration: ByteMotion.dur(context, const Duration(milliseconds: 300)),
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: active ? Colors.white : Colors.white38,
+                            boxShadow: active ? [BoxShadow(color: Colors.white.withValues(alpha: 0.7), blurRadius: 8)] : null,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        active ? 'ON AIR' : 'PERSONAL DJ',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.6),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -0.8, height: 1.05),
-                  ),
-                  if (sub.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 15)),
-                  ],
-                  if (line != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          active ? 'ON AIR' : 'PERSONAL DJ',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.6,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 14),
                     Text(
-                      '“$line”',
-                      maxLines: 4,
+                      title,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.95), fontSize: 15, fontStyle: FontStyle.italic, height: 1.3),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.8,
+                        height: 1.05,
+                      ),
                     ),
+                    if (sub.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 15),
+                      ),
+                    ],
+                    if (line != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        '“$line”',
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.95),
+                          fontSize: 15,
+                          fontStyle: FontStyle.italic,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -265,7 +304,12 @@ class _SegmentChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(segment.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.bodyStrong.copyWith(color: p.label, fontSize: 15)),
+                Text(
+                  segment.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: BT.bodyStrong.copyWith(color: p.label, fontSize: 15),
+                ),
                 const SizedBox(height: 2),
                 Text(songCount(segment.items.length), maxLines: 1, style: BT.caption.copyWith(color: p.secondary)),
               ],
@@ -276,7 +320,6 @@ class _SegmentChip extends StatelessWidget {
     );
   }
 }
-
 
 /// "For you": new songs picked from what the person plays most, each with why.
 class ForYouSection extends StatefulWidget {
@@ -335,10 +378,7 @@ class _ForYouSectionState extends State<ForYouSection> {
         SectionTitle('For you', action: loading ? null : 'Refresh', onAction: loading ? null : _load),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(
-            'New songs picked from what you play most',
-            style: BT.sub.copyWith(color: p.secondary),
-          ),
+          child: Text('New songs picked from what you play most', style: BT.sub.copyWith(color: p.secondary)),
         ),
         if (picks.isNotEmpty)
           Padding(
@@ -378,7 +418,10 @@ class _ForYouSectionState extends State<ForYouSection> {
             ),
           ),
         for (final (i, x) in picks.indexed)
-          _PickRow(pick: x, onTap: () => s.player.playItems([for (final y in picks) y.item], start: i, from: 'For you')),
+          _PickRow(
+            pick: x,
+            onTap: () => s.player.playItems([for (final y in picks) y.item], start: i, from: 'For you'),
+          ),
       ],
     );
   }
@@ -405,8 +448,18 @@ class _PickRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.body.copyWith(color: p.label, fontWeight: FontWeight.w700)),
-                  Text(it.artistLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: BT.sub.copyWith(color: p.secondary)),
+                  Text(
+                    it.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.body.copyWith(color: p.label, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    it.artistLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: BT.sub.copyWith(color: p.secondary),
+                  ),
                   const SizedBox(height: 2),
                   Row(
                     children: [
@@ -447,7 +500,11 @@ class _PickSkeleton extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
       child: Row(
         children: [
-          Container(width: 54, height: 54, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(10))),
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(10)),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -490,7 +547,11 @@ class TalkToDjCard extends StatelessWidget {
                   height: 44,
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: [ByteColors.pink, ByteColors.deep], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                    gradient: LinearGradient(
+                      colors: [ByteColors.pink, ByteColors.deep],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                   ),
                   child: const Icon(Icons.mic_rounded, color: Colors.white, size: 24),
                 ),
@@ -502,7 +563,9 @@ class TalkToDjCard extends StatelessWidget {
                       Text('Talk to your DJ', style: BT.bodyStrong.copyWith(color: p.label)),
                       const SizedBox(height: 2),
                       Text(
-                        hinglish ? 'Bolo ya likho: "sad Hindi", "Arijit jaisa", "kuch naya"' : 'Say or type: "sad Hindi", "like Arijit", "something new"',
+                        hinglish
+                            ? 'Bolo ya likho: "sad Hindi", "Arijit jaisa", "kuch naya"'
+                            : 'Say or type: "sad Hindi", "like Arijit", "something new"',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: BT.sub.copyWith(color: p.secondary),

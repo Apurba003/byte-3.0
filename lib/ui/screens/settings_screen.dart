@@ -1,4 +1,5 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -314,7 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Wear OS',
                     subtitle: 'Control Byte from your watch',
                     chevron: true,
-                    onTap: () => showDialog<void>(
+                    onTap: () => showByteDialog<void>(
                       context: context,
                       builder: (ctx) => GlassDialog(
                         title: const Text('Wear OS'),
@@ -526,7 +527,7 @@ class AccountScreen extends StatelessWidget {
                     title: 'Discord',
                     subtitle: 'Not available on phones yet',
                     chevron: true,
-                    onTap: () => showDialog<void>(
+                    onTap: () => showByteDialog<void>(
                       context: context,
                       builder: (ctx) => GlassDialog(
                         title: const Text('Discord'),
@@ -618,7 +619,7 @@ class AccountScreen extends StatelessWidget {
 
   Future<void> _signOut(BuildContext context) async {
     final acc = Services.i.account;
-    final remove = await showDialog<bool>(
+    final remove = await showByteDialog<bool>(
       context: context,
       builder: (ctx) => GlassDialog(
         title: const Text('Sign out?'),
@@ -678,7 +679,7 @@ class ManageAccountsScreen extends StatelessWidget {
                           tooltip: 'Remove from this phone',
                           icon: Icon(Icons.remove_circle_outline_rounded, color: p.secondary),
                           onPressed: () async {
-                            final ok = await showDialog<bool>(
+                            final ok = await showByteDialog<bool>(
                               context: context,
                               builder: (ctx) => GlassDialog(
                                 title: Text('Remove ${a.name}?'),

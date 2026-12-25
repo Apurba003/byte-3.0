@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../services.dart';
 import 'glass.dart';
+import 'motion.dart';
 
 /// Byte's brand colours, taken from the logo (white "b)" on red-pink).
 class ByteColors {
@@ -302,7 +303,12 @@ class _PressableState extends State<Pressable> {
               widget.onTap!();
             },
       onLongPress: widget.onLongPress,
-      child: AnimatedScale(scale: down ? widget.scale : 1, duration: const Duration(milliseconds: 140), curve: Curves.easeOut, child: widget.child),
+      child: AnimatedScale(
+        scale: down && !ByteMotion.reduced(context) ? widget.scale : 1,
+        duration: ByteMotion.dur(context, ByteMotion.press),
+        curve: ByteMotion.bouncy,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -358,8 +364,8 @@ class SegmentedPill extends StatelessWidget {
           child: Stack(
             children: [
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+                duration: ByteMotion.dur(context, ByteMotion.tab),
+                curve: ByteMotion.snappy,
                 left: w * index + 3,
                 top: 3,
                 bottom: 3,
@@ -383,11 +389,16 @@ class SegmentedPill extends StatelessWidget {
                           onChanged(i);
                         },
                         child: Center(
-                          child: Text(
+                          child: AnimatedScale(
+                            scale: i == index && !ByteMotion.reduced(context) ? 1.06 : 1,
+                            duration: ByteMotion.dur(context, ByteMotion.tab),
+                            curve: ByteMotion.bouncy,
+                            child: Text(
                             labels[i],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, color: p.label),
+                              style: TextStyle(fontSize: 15, fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, color: p.label),
+                            ),
                           ),
                         ),
                       ),

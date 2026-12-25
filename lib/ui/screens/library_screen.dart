@@ -326,7 +326,7 @@ class LibraryArtistScreen extends StatelessWidget {
       showProfile: false,
       slivers: [
         SliverList.list(
-          children: [for (final (i, it) in songs.indexed) SongTile(item: it, onTap: () => s.player.playItems(songs, start: i, from: name))],
+          children: [for (final (i, it) in songs.indexed) SongTile(item: it, entranceIndex: i, onTap: () => s.player.playItems(songs, start: i, from: name))],
         ),
       ],
     );

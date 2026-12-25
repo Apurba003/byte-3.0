@@ -20,6 +20,7 @@ import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
 import 'style.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'art_colors.dart';
 import 'widgets.dart';
 
@@ -46,12 +47,13 @@ class Shell extends StatefulWidget {
 class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   static ShellState? current;
   int index = 0;
+  double _tabDir = 1; // tab slide ki disha (aage/peeche)
   final navKeys = List.generate(4, (_) => GlobalKey<NavigatorState>());
   final observers = List.generate(4, (_) => _DepthObserver());
   final scrolled = List.generate(4, (_) => false);
   final List<ScrollPosition?> positions = List.filled(4, null);
   final searchKey = GlobalKey<SearchScreenState>();
-  late final AnimationController bar = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final AnimationController bar = AnimationController(vsync: this, duration: ByteMotion.tab);
 
   static const tabs = [
     // filled glyphs in both states (grey when not selected), like the video
@@ -198,9 +200,9 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     if (!mounted) return;
     final reduce = Services.i.settings.reduceMotion;
     if (_wantCompact) {
-      reduce ? bar.value = 1 : bar.animateTo(1, curve: Curves.easeInOutCubic);
+      reduce ? bar.value = 1 : bar.animateTo(1, curve: ByteMotion.gentle);
     } else {
-      reduce ? bar.value = 0 : bar.animateBack(0, curve: Curves.easeInOutCubic);
+      reduce ? bar.value = 0 : bar.animateBack(0, curve: ByteMotion.gentle);
     }
   }
 
@@ -229,6 +231,7 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       if (i == 3) searchKey.currentState?.focusSearch();
       return;
     }
+    _tabDir = i > index ? 1 : -1;
     setState(() => index = i);
     _updateBar();
   }
@@ -262,7 +265,9 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     final wide = MediaQuery.sizeOf(context).width >= 820;
     final stack = IndexedStack(
       index: index,
-      children: [for (var i = 0; i < 4; i++) HeroMode(enabled: i == index, child: _tab(i))],
+      children: [
+        for (var i = 0; i < 4; i++) HeroMode(enabled: i == index, child: TabTransition(active: i == index, direction: _tabDir, child: _tab(i))),
+      ],
     );
     return PopScope(
       canPop: false,
@@ -292,7 +297,7 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                           right: 16,
                           bottom: 16 + MediaQuery.paddingOf(context).bottom,
                           child: const Center(
-                            child: SizedBox(width: 560, height: 60, child: MiniPlayer(compact: false)),
+                            child: SizedBox(width: 560, height: 60, child: RepaintBoundary(child: MiniPlayer(compact: false))),
                           ),
                         ),
                       ],
@@ -375,7 +380,7 @@ class FloatingBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (hasSong) Positioned.fromRect(rect: mini, child: MiniPlayer(compact: t > 0.5)),
+                      if (hasSong) Positioned.fromRect(rect: mini, child: RepaintBoundary(child: MiniPlayer(compact: t > 0.5))),
                       Positioned.fromRect(
                         rect: nav,
                         child: GlassBox(
@@ -424,14 +429,20 @@ class FloatingBar extends StatelessWidget {
                               radius: BorderRadius.circular(search.height / 2),
                               child: Center(
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: ByteMotion.dur(context, ByteMotion.tab),
+                                  curve: ByteMotion.snappy,
                                   width: search.height - 10,
                                   height: search.height - 10,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: state.index == 3 ? p.accent.withValues(alpha: 0.11) : Colors.transparent,
                                   ),
-                                  child: Icon(Icons.search_rounded, size: 28, color: state.index == 3 ? p.accent : p.label, semanticLabel: 'Search'),
+                                  child: AnimatedScale(
+                                    scale: state.index == 3 && !ByteMotion.reduced(context) ? 1.12 : 1,
+                                    duration: ByteMotion.dur(context, ByteMotion.tab),
+                                    curve: ByteMotion.bouncy,
+                                    child: Icon(Icons.search_rounded, size: 28, color: state.index == 3 ? p.accent : p.label, semanticLabel: 'Search'),
+                                  ),
                                 ),
                               ),
                             ),
@@ -466,14 +477,15 @@ class _TabRow extends StatelessWidget {
           children: [
             // the "lens" behind the selected tab slides between tabs
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutBack,
+              duration: ByteMotion.dur(context, ByteMotion.tab),
+              curve: ByteMotion.snappy,
               left: 4 + w * (pos < 0 ? 0 : pos),
               top: 4,
               bottom: 4,
               width: w,
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 200),
+                duration: ByteMotion.dur(context, ByteMotion.content),
+                curve: ByteMotion.fade,
                 opacity: pos >= 0 ? 1 : 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(28)),
@@ -496,7 +508,12 @@ class _TabRow extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            tabGlyph(i, ShellState.tabs[i].$2, size: 26, color: i == index ? p.accent : ReadableGlass.navSecondary(Theme.of(context).brightness == Brightness.dark)),
+                            AnimatedScale(
+                              scale: i == index && !ByteMotion.reduced(context) ? 1.14 : 1,
+                              duration: ByteMotion.dur(context, ByteMotion.tab),
+                              curve: ByteMotion.bouncy,
+                              child: tabGlyph(i, ShellState.tabs[i].$2, size: 26, color: i == index ? p.accent : ReadableGlass.navSecondary(Theme.of(context).brightness == Brightness.dark)),
+                            ),
                             const SizedBox(height: 2),
                             Text(
                               ShellState.tabs[i].$3,
@@ -550,14 +567,20 @@ class _SideBar extends StatelessWidget {
                   child: Pressable(
                     onTap: () => onSelect(i),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: ByteMotion.dur(context, ByteMotion.tab),
+                      curve: ByteMotion.snappy,
                       height: wide ? 48 : 64,
                       decoration: BoxDecoration(color: i == index ? p.accent.withValues(alpha: 0.11) : Colors.transparent, borderRadius: BorderRadius.circular(14)),
                       padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 0),
                       child: wide
                           ? Row(
                               children: [
-                                tabGlyph(i, ShellState.tabs[i].$2, size: 24, color: i == index ? p.accent : p.secondary),
+                                AnimatedScale(
+                                  scale: i == index && !ByteMotion.reduced(context) ? 1.14 : 1,
+                                  duration: ByteMotion.dur(context, ByteMotion.tab),
+                                  curve: ByteMotion.bouncy,
+                                  child: tabGlyph(i, ShellState.tabs[i].$2, size: 24, color: i == index ? p.accent : p.secondary),
+                                ),
                                 const SizedBox(width: 12),
                                 Text(ShellState.tabs[i].$3, style: BT.body.copyWith(color: i == index ? p.accent : p.secondary, fontWeight: i == index ? FontWeight.w700 : FontWeight.w500)),
                               ],
@@ -565,7 +588,12 @@ class _SideBar extends StatelessWidget {
                           : Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                tabGlyph(i, ShellState.tabs[i].$2, size: 24, color: i == index ? p.accent : p.secondary),
+                                AnimatedScale(
+                                  scale: i == index && !ByteMotion.reduced(context) ? 1.14 : 1,
+                                  duration: ByteMotion.dur(context, ByteMotion.tab),
+                                  curve: ByteMotion.bouncy,
+                                  child: tabGlyph(i, ShellState.tabs[i].$2, size: 24, color: i == index ? p.accent : p.secondary),
+                                ),
                                 const SizedBox(height: 2),
                                 Text(ShellState.tabs[i].$3, style: BT.tab.copyWith(color: i == index ? p.accent : ReadableGlass.navSecondary(Theme.of(context).brightness == Brightness.dark), fontWeight: i == index ? FontWeight.w700 : FontWeight.w500)),
                               ],
@@ -617,14 +645,16 @@ class MiniPlayer extends StatelessWidget {
                     Hero(
                       tag: 'np-art',
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
+                        duration: ByteMotion.dur(context, ByteMotion.content),
+                        transitionBuilder: ByteMotion.contentSwitch,
                         child: Artwork(it.thumb, key: ValueKey(it.id), size: 38, radius: 8),
                       ),
                     ),
                     const SizedBox(width: 11),
                     Expanded(
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
+                        duration: ByteMotion.dur(context, ByteMotion.content),
+                        transitionBuilder: ByteMotion.contentSwitch,
                         layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, ?cur]),
                         child: Column(
                           key: ValueKey(it.id),
@@ -705,7 +735,8 @@ class _MiniGlassState extends State<MiniGlass> {
     final r = BorderRadius.circular(28);
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: ReadableGlass.miniTint(_pal.primary)),
-      duration: const Duration(milliseconds: 600),
+      duration: ByteMotion.dur(context, ByteMotion.art),
+      curve: ByteMotion.fade,
       builder: (context, tint, child) => DecoratedBox(
         key: const ValueKey('mini-glass'),
         decoration: BoxDecoration(

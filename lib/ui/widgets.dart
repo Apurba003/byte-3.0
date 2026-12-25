@@ -11,6 +11,8 @@ import '../data/addons.dart' show SourceFormat;
 import '../data/audio_format.dart';
 import '../data/downloads.dart';
 import '../services.dart';
+import 'cards/song_card.dart';
+import 'motion.dart';
 import 'nav.dart';
 import 'style.dart';
 import 'glass.dart';
@@ -37,7 +39,16 @@ class Artwork extends StatelessWidget {
   /// Always the biggest picture (1080) with the best resampling: the tablet /
   /// computer full-screen lyrics poster.
   final bool hd;
-  const Artwork(this.url, {super.key, this.size = 52, this.radius = 8, this.circle = false, this.icon = Icons.music_note_rounded, this.fit = BoxFit.cover, this.hd = false});
+  const Artwork(
+    this.url, {
+    super.key,
+    this.size = 52,
+    this.radius = 8,
+    this.circle = false,
+    this.icon = Icons.music_note_rounded,
+    this.fit = BoxFit.cover,
+    this.hd = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +116,12 @@ class Artwork extends StatelessWidget {
                 fit: StackFit.passthrough,
                 children: [
                   waiting,
-                  AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Duration(milliseconds: kIsWeb ? 0 : 280), curve: Curves.easeOut, child: child),
+                  AnimatedOpacity(
+                    opacity: frame == null ? 0 : 1,
+                    duration: Duration(milliseconds: kIsWeb ? 0 : 280),
+                    curve: Curves.easeOut,
+                    child: child,
+                  ),
                 ],
               );
             },
@@ -120,7 +136,9 @@ class Artwork extends StatelessWidget {
 
   /// A 4:3 YouTube frame has black bars above and below the 16:9 picture:
   /// zoom by 4/3 so the square shows only the picture's centre.
-  static Widget _unbar(Widget child) => ClipRect(child: Transform.scale(scale: 4 / 3, child: child));
+  static Widget _unbar(Widget child) => ClipRect(
+    child: Transform.scale(scale: 4 / 3, child: child),
+  );
 }
 
 String fmtDuration(int? sec) {
@@ -141,7 +159,22 @@ class SongTile extends StatefulWidget {
 
   /// Swipe right to queue (off inside sideways-scrolling rows).
   final bool swipe;
-  const SongTile({super.key, required this.item, this.onTap, this.trailing, this.index, this.showArt = true, this.dense = false, this.showDuration = false, this.swipe = true});
+
+  /// List mein jagah, pehli-baar stagger entrance ke liye (4.0).
+  /// Null = koi entrance nahi; cap ke baad ke rows bhi instant.
+  final int? entranceIndex;
+  const SongTile({
+    super.key,
+    required this.item,
+    this.onTap,
+    this.trailing,
+    this.index,
+    this.showArt = true,
+    this.dense = false,
+    this.showDuration = false,
+    this.swipe = true,
+    this.entranceIndex,
+  });
 
   @override
   State<SongTile> createState() => _SongTileState();
@@ -191,6 +224,12 @@ class _SongTileState extends State<SongTile> {
 
   @override
   Widget build(BuildContext context) {
+    final tile = _build(context);
+    final at = widget.entranceIndex;
+    return at == null ? tile : StaggerEntrance(index: at, child: tile);
+  }
+
+  Widget _build(BuildContext context) {
     final p = BytePalette.of(context);
     final player = Services.i.player;
     final artSize = dense ? 50.0 : 54.0;
@@ -222,7 +261,10 @@ class _SongTileState extends State<SongTile> {
                     ),
                 ],
               );
-        final sub = [item.line2, if (showDuration && item.durationSec != null) fmtDuration(item.durationSec)].where((s) => s.isNotEmpty).join(' • ');
+        final sub = [
+          item.line2,
+          if (showDuration && item.durationSec != null) fmtDuration(item.durationSec),
+        ].where((s) => s.isNotEmpty).join(' • ');
         if (!item.isPlayable || !swipe) return _tile(context, p, leading, isCur, sub);
         // Swipe right: play next (or add to the end of the queue — Settings → Miscellaneous).
         final next = Services.i.settings.playNextOnSwipe;
@@ -341,7 +383,10 @@ class LosslessBadge extends StatelessWidget {
     builder: (context, f) {
       final l = f.data?.label;
       if (l == null) return const SizedBox.shrink();
-      return Padding(padding: const EdgeInsets.only(left: 6), child: Badge2(l.toUpperCase(), key: const ValueKey('lossless-badge')));
+      return Padding(
+        padding: const EdgeInsets.only(left: 6),
+        child: Badge2(l.toUpperCase(), key: const ValueKey('lossless-badge')),
+      );
     },
   );
 }
@@ -366,44 +411,52 @@ class ItemCard extends StatelessWidget {
     final w = wide ? width * 1.45 : width;
     return SizedBox(
       width: w,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap ?? () => openItem(context, item, heroTag: _tag),
-        onLongPress: () => showItemMenu(context, item),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Column(
-            crossAxisAlignment: circle ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-            children: [
-              Hero(
-                tag: _tag,
-                child: wide
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: w - 8,
-                          height: (w - 8) * 9 / 16,
-                          child: Artwork(item.thumb, size: w - 8, radius: 0, fit: BoxFit.cover),
+      child: PressScale(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap ?? () => openItem(context, item, heroTag: _tag),
+          onLongPress: () => showItemMenu(context, item),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Column(
+              crossAxisAlignment: circle ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+              children: [
+                Hero(
+                  tag: _tag,
+                  child: wide
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: w - 8,
+                            height: (w - 8) * 9 / 16,
+                            child: Artwork(item.thumb, size: w - 8, radius: 0, fit: BoxFit.cover),
+                          ),
+                        )
+                      : Artwork(
+                          item.thumb,
+                          size: w - 8,
+                          radius: 10,
+                          circle: circle,
+                          icon: circle ? Icons.person_rounded : Icons.album_rounded,
                         ),
-                      )
-                    : Artwork(item.thumb, size: w - 8, radius: 10, circle: circle, icon: circle ? Icons.person_rounded : Icons.album_rounded),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: circle ? TextAlign.center : TextAlign.start,
-                style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.2),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                item.isPlayable ? item.artistLine : (item.subtitle ?? ''),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: circle ? TextAlign.center : TextAlign.start,
+                  style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.2),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.isPlayable ? item.artistLine : (item.subtitle ?? ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -428,7 +481,8 @@ class SectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (subtitle != null && subtitle!.isNotEmpty) Text(subtitle!, style: t.bodySmall?.copyWith(color: BytePalette.of(context).secondary)),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(subtitle!, style: t.bodySmall?.copyWith(color: BytePalette.of(context).secondary)),
                 Text(
                   title,
                   style: BT.section.copyWith(color: BytePalette.of(context).label),
@@ -519,7 +573,8 @@ Future<void> showItemMenu(BuildContext context, Item item) async {
                     'Go to podcast',
                     () => openItem(context, Item(kind: ItemKind.podcast, id: item.albumId!, title: item.album ?? '')),
                   ),
-                if (!item.isLocal && item.kind != ItemKind.episode) _menu(ctx, Icons.radio_rounded, 'Start radio', () => s.player.playSong(item)),
+                if (!item.isLocal && item.kind != ItemKind.episode)
+                  _menu(ctx, Icons.radio_rounded, 'Start radio', () => s.player.playSong(item)),
                 _menu(ctx, liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, liked ? 'Remove from liked' : 'Like', () async {
                   final now = await s.library.toggleLike(item);
                   if (context.mounted) toast(context, now ? 'Added to liked songs' : 'Removed from liked songs');
@@ -540,7 +595,12 @@ Future<void> showItemMenu(BuildContext context, Item item) async {
                     () => openItem(context, Item(kind: ItemKind.album, id: item.albumId!, title: item.album ?? '')),
                   ),
                 for (final a in item.artists.where((a) => a.id != null).take(2))
-                  _menu(ctx, Icons.person_rounded, 'Go to ${a.name}', () => openItem(context, Item(kind: ItemKind.artist, id: a.id!, title: a.name))),
+                  _menu(
+                    ctx,
+                    Icons.person_rounded,
+                    'Go to ${a.name}',
+                    () => openItem(context, Item(kind: ItemKind.artist, id: a.id!, title: a.name)),
+                  ),
               ] else ...[
                 _menu(ctx, Icons.play_arrow_rounded, 'Play', () => playCollection(context, item)),
                 _menu(ctx, Icons.shuffle_rounded, 'Shuffle', () => playCollection(context, item, shuffle: true)),
@@ -554,8 +614,14 @@ Future<void> showItemMenu(BuildContext context, Item item) async {
                 else if (item.kind != ItemKind.artist)
                   _menu(ctx, Icons.library_add_rounded, 'Save to library', () => saveCollection(context, item)),
               ],
+              if (item.isPlayable) _menu(ctx, Icons.badge_outlined, 'Song card', () => showSongCard(context, item)),
               if (!item.isLocal)
-                _menu(ctx, Icons.share_rounded, 'Share', () => SharePlus.instance.share(ShareParams(text: '${item.title}\n${shareUrlFor(item)}'))),
+                _menu(
+                  ctx,
+                  Icons.share_rounded,
+                  'Share',
+                  () => SharePlus.instance.share(ShareParams(text: '${item.title}\n${shareUrlFor(item)}')),
+                ),
               const SizedBox(height: 8),
             ],
           ),
@@ -620,7 +686,7 @@ Future<void> addToPlaylistSheet(BuildContext context, List<Item> items) async {
 
 Future<String?> promptText(BuildContext context, {required String title, String? hint, String? initial, String action = 'Save'}) async {
   final c = TextEditingController(text: initial);
-  return showDialog<String>(
+  return showByteDialog<String>(
     context: context,
     builder: (ctx) => GlassDialog(
       title: Text(title),
@@ -726,7 +792,11 @@ class DownloadBadge extends StatelessWidget {
         final t = Services.i.downloads.task(id);
         if (t == null || t.state == DlState.done) return const SizedBox.shrink();
         if (t.state == DlState.failed) return const Icon(Icons.error_outline_rounded, size: 18);
-        return SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, value: t.progress == 0 ? null : t.progress));
+        return SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, value: t.progress == 0 ? null : t.progress),
+        );
       },
     );
   }

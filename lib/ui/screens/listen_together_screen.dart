@@ -10,6 +10,7 @@ import '../page.dart';
 import '../style.dart';
 import '../widgets.dart';
 import '../glass.dart';
+import '../motion.dart';
 import '../party_sound_section.dart';
 
 String partyLink(String code) => 'byte://listen/$code';
@@ -50,7 +51,8 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
       builder: (context, _) {
         final p = BytePalette.of(context);
         final rtt = party.roundTripMs;
-        return SubPage(capWidth: true, 
+        return SubPage(
+          capWidth: true,
           title: 'Listen together',
           showProfile: false,
           largeTitle: party.active,
@@ -84,7 +86,11 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
       ),
     ),
     const SizedBox(height: 22),
-    Text('Start a party', textAlign: TextAlign.center, style: BT.largeTitle.copyWith(color: p.label, fontSize: 30)),
+    Text(
+      'Start a party',
+      textAlign: TextAlign.center,
+      style: BT.largeTitle.copyWith(color: p.label, fontSize: 30),
+    ),
     Padding(
       padding: const EdgeInsets.fromLTRB(32, 10, 32, 26),
       child: Text(
@@ -96,7 +102,11 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
     if (party.error != null)
       Padding(
         padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
-        child: Text(party.error!, textAlign: TextAlign.center, style: BT.sub.copyWith(color: const Color(0xFFFF3B30))),
+        child: Text(
+          party.error!,
+          textAlign: TextAlign.center,
+          style: BT.sub.copyWith(color: const Color(0xFFFF3B30)),
+        ),
       ),
     if (party.saved != null) PartyResumeCard(party: party), // 1.4.3
     Padding(
@@ -110,7 +120,10 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
     Center(
       child: TextButton(
         onPressed: party.connecting ? null : () => _joinSheet(context),
-        child: Text('Join existing', style: BT.body.copyWith(color: p.secondary, fontWeight: FontWeight.w600)),
+        child: Text(
+          'Join existing',
+          style: BT.body.copyWith(color: p.secondary, fontWeight: FontWeight.w600),
+        ),
       ),
     ),
     const GroupLabel('Use your own server'),
@@ -144,20 +157,31 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
       useSafeArea: true,
       useRootNavigator: true, // above the mini player + tab bar (1.4.2)
       backgroundColor: Colors.transparent,
+      sheetAnimationStyle: ByteMotion.sheetStyle(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
           final p = BytePalette.of(ctx);
           return _Sheet(
             children: [
-              Text('Create a party', textAlign: TextAlign.center, style: BT.title2.copyWith(color: p.label)),
+              Text(
+                'Create a party',
+                textAlign: TextAlign.center,
+                style: BT.title2.copyWith(color: p.label),
+              ),
               const SizedBox(height: 6),
-              Text('Pick how you\'ll show up, and how many can join.', textAlign: TextAlign.center, style: BT.sub.copyWith(color: p.secondary, fontSize: 15)),
+              Text(
+                'Pick how you\'ll show up, and how many can join.',
+                textAlign: TextAlign.center,
+                style: BT.sub.copyWith(color: p.secondary, fontSize: 15),
+              ),
               const SizedBox(height: 20),
               Row(
                 children: [
                   AccountAvatar(account: Services.i.account.active, size: 44),
                   const SizedBox(width: 12),
-                  Expanded(child: _Field(controller: name, hint: 'Your name')),
+                  Expanded(
+                    child: _Field(controller: name, hint: 'Your name'),
+                  ),
                 ],
               ),
               const SizedBox(height: 18),
@@ -197,13 +221,22 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
       useSafeArea: true,
       useRootNavigator: true, // above the mini player + tab bar (1.4.2)
       backgroundColor: Colors.transparent,
+      sheetAnimationStyle: ByteMotion.sheetStyle(context),
       builder: (ctx) {
         final p = BytePalette.of(ctx);
         return _Sheet(
           children: [
-            Text('Join a party', textAlign: TextAlign.center, style: BT.title2.copyWith(color: p.label)),
+            Text(
+              'Join a party',
+              textAlign: TextAlign.center,
+              style: BT.title2.copyWith(color: p.label),
+            ),
             const SizedBox(height: 6),
-            Text('Type the 6-character code the host shared.', textAlign: TextAlign.center, style: BT.sub.copyWith(color: p.secondary, fontSize: 15)),
+            Text(
+              'Type the 6-character code the host shared.',
+              textAlign: TextAlign.center,
+              style: BT.sub.copyWith(color: p.secondary, fontSize: 15),
+            ),
             const SizedBox(height: 20),
             _Field(
               controller: code,
@@ -248,7 +281,13 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
             child: Center(
               child: Text(
                 code.split('').join(' '),
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: 4, color: p.label, fontFeatures: const [FontFeature.tabularFigures()]),
+                style: TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 4,
+                  color: p.label,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),
@@ -271,11 +310,16 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
           GroupRow(
             icon: Icons.music_note_rounded,
             title: it?.title ?? 'Nothing playing yet',
-            subtitle: it == null ? syncLine : '${it.artistLine} · ${mmss(pos)}${it.durationSec != null ? ' / ${mmss(Duration(seconds: it.durationSec!))}' : ''}',
+            subtitle: it == null
+                ? syncLine
+                : '${it.artistLine} · ${mmss(pos)}${it.durationSec != null ? ' / ${mmss(Duration(seconds: it.durationSec!))}' : ''}',
           ),
           if (it != null)
             GroupRow(
-              leading: Icon(party.connected && !party.hostAway ? Icons.check_circle_rounded : Icons.sync_problem_rounded, color: party.connected && !party.hostAway ? const Color(0xFF34C759) : const Color(0xFFFF9500)),
+              leading: Icon(
+                party.connected && !party.hostAway ? Icons.check_circle_rounded : Icons.sync_problem_rounded,
+                color: party.connected && !party.hostAway ? const Color(0xFF34C759) : const Color(0xFFFF9500),
+              ),
               title: syncLine,
               value: 'Re-sync',
               onTap: party.resync,
@@ -300,7 +344,11 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
               trailing: ByteSwitch(value: party.hostOnly, onChanged: party.setHostOnly),
             ),
           ] else if (party.hostOnly)
-            const GroupRow(icon: Icons.lock_outline_rounded, title: 'The host controls the music', subtitle: 'You can still pause on your own phone'),
+            const GroupRow(
+              icon: Icons.lock_outline_rounded,
+              title: 'The host controls the music',
+              subtitle: 'You can still pause on your own phone',
+            ),
           for (final m in party.people)
             GroupRow(
               leading: _Initial(m.name),
@@ -324,7 +372,12 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
             ),
         ],
       ),
-      _foot(context, party.hostOnly ? 'A party holds ${party.capacity} phones. Only the host can change the music.' : 'A party holds ${party.capacity} phones. Anyone in it can control the music.'),
+      _foot(
+        context,
+        party.hostOnly
+            ? 'A party holds ${party.capacity} phones. Only the host can change the music.'
+            : 'A party holds ${party.capacity} phones. Anyone in it can control the music.',
+      ),
       PartySoundSection(sound: s.partySound), // 1.4.2: the host's sound
       const SizedBox(height: 18),
       PartyEndCard(party: party), // 1.4.3: only the host's "End party" ends it
@@ -343,7 +396,15 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
                         for (final a in party.activity.take(100))
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(a.line, style: TextStyle(fontSize: 13.5, height: 1.3, color: p.label, fontFeatures: const [FontFeature.tabularFigures()])),
+                            child: Text(
+                              a.line,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.3,
+                                color: p.label,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -367,30 +428,55 @@ class _ListenTogetherScreenState extends State<ListenTogetherScreen> {
       useSafeArea: true,
       useRootNavigator: true, // above the mini player + tab bar (1.4.2)
       backgroundColor: Colors.transparent,
+      sheetAnimationStyle: ByteMotion.sheetStyle(context),
       builder: (ctx) {
         final p = BytePalette.of(ctx);
         return _Sheet(
           children: [
-            Text('Invite friends to your party', textAlign: TextAlign.center, style: BT.title2.copyWith(color: p.label)),
+            Text(
+              'Invite friends to your party',
+              textAlign: TextAlign.center,
+              style: BT.title2.copyWith(color: p.label),
+            ),
             const SizedBox(height: 6),
-            Text('They scan this with their camera, or open the link on a phone with Byte.', textAlign: TextAlign.center, style: BT.sub.copyWith(color: p.secondary, fontSize: 15)),
+            Text(
+              'They scan this with their camera, or open the link on a phone with Byte.',
+              textAlign: TextAlign.center,
+              style: BT.sub.copyWith(color: p.secondary, fontSize: 15),
+            ),
             const SizedBox(height: 18),
             Center(
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-                child: QrImageView(data: link, size: 200, backgroundColor: Colors.white, eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: Colors.black), dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: Colors.black)),
+                child: QrImageView(
+                  data: link,
+                  size: 200,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: Colors.black),
+                  dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: Colors.black),
+                ),
               ),
             ),
             const SizedBox(height: 10),
-            Text(code.split('').join(' '), textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 3, color: p.label)),
+            Text(
+              code.split('').join(' '),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 3, color: p.label),
+            ),
             const SizedBox(height: 18),
             _BigButton(
               label: 'Share link',
               icon: Icons.link_rounded,
               onTap: () {
                 final box = ctx.findRenderObject() as RenderBox?;
-                SharePlus.instance.share(ShareParams(text: text, subject: 'Byte party $code', sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size));
+                SharePlus.instance.share(
+                  ShareParams(
+                    text: text,
+                    subject: 'Byte party $code',
+                    sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+                  ),
+                );
               },
             ),
           ],
@@ -406,7 +492,7 @@ Widget _foot(BuildContext context, String text) => Padding(
 );
 
 Future<bool> _ask(BuildContext context, String title, String body, {String ok = 'OK'}) async =>
-    await showDialog<bool>(
+    await showByteDialog<bool>(
       context: context,
       builder: (ctx) => GlassDialog(
         title: Text(title),
@@ -429,7 +515,10 @@ class _Initial extends StatelessWidget {
     return CircleAvatar(
       radius: 18,
       backgroundColor: HSLColor.fromAHSL(1, hue, 0.35, 0.55).toColor(),
-      child: Text(letter, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      child: Text(
+        letter,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }
@@ -446,23 +535,27 @@ class _Sheet extends StatelessWidget {
         radius: const BorderRadius.vertical(top: Radius.circular(28)),
         strong: true,
         child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(width: 36, height: 5, decoration: BoxDecoration(color: p.separator, borderRadius: BorderRadius.circular(3))),
-                ),
-                const SizedBox(height: 18),
-                ...children,
-              ],
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 5,
+                      decoration: BoxDecoration(color: p.separator, borderRadius: BorderRadius.circular(3)),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ...children,
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );
@@ -476,7 +569,14 @@ class _Field extends StatelessWidget {
   final bool autofocus;
   final bool caps;
   final ValueChanged<String>? onSubmitted;
-  const _Field({required this.controller, required this.hint, this.big = false, this.autofocus = false, this.caps = false, this.onSubmitted});
+  const _Field({
+    required this.controller,
+    required this.hint,
+    this.big = false,
+    this.autofocus = false,
+    this.caps = false,
+    this.onSubmitted,
+  });
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
@@ -487,7 +587,9 @@ class _Field extends StatelessWidget {
       textCapitalization: caps ? TextCapitalization.characters : TextCapitalization.words,
       maxLength: big ? 6 : 40,
       onSubmitted: onSubmitted,
-      style: big ? TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 6, color: p.label) : BT.body.copyWith(color: p.label),
+      style: big
+          ? TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 6, color: p.label)
+          : BT.body.copyWith(color: p.label),
       decoration: InputDecoration(
         counterText: '',
         hintText: hint,
@@ -553,7 +655,14 @@ class Stepper2 extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           b(Icons.remove_rounded, value > min, value - 1),
-          SizedBox(width: 22, child: Text('$value', textAlign: TextAlign.center, style: BT.bodyStrong.copyWith(color: p.label))),
+          SizedBox(
+            width: 22,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: BT.bodyStrong.copyWith(color: p.label),
+            ),
+          ),
           b(Icons.add_rounded, value < max, value + 1),
         ],
       ),
@@ -576,7 +685,8 @@ class _PartyServerScreenState extends State<PartyServerScreen> {
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
-    return SubPage(capWidth: true, 
+    return SubPage(
+      capWidth: true,
       title: 'Your own server',
       showProfile: false,
       slivers: [
@@ -590,7 +700,11 @@ class _PartyServerScreenState extends State<PartyServerScreen> {
                   _Field(controller: url, hint: 'https://your-project.supabase.co'),
                   const SizedBox(height: 10),
                   _Field(controller: key, hint: 'Publishable (anon) key'),
-                  if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: BT.sub.copyWith(color: const Color(0xFFFF3B30)))),
+                  if (err != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(err!, style: BT.sub.copyWith(color: const Color(0xFFFF3B30))),
+                    ),
                   const SizedBox(height: 16),
                   _BigButton(
                     label: 'Save',
@@ -624,7 +738,10 @@ class _PartyServerScreenState extends State<PartyServerScreen> {
                 ],
               ),
             ),
-            _foot(context, 'Run Byte\'s server setup file once in your server\'s SQL editor first. Everyone in a party must use the same server.'),
+            _foot(
+              context,
+              'Run Byte\'s server setup file once in your server\'s SQL editor first. Everyone in a party must use the same server.',
+            ),
           ],
         ),
       ],
@@ -649,7 +766,12 @@ class PartyEndCard extends StatelessWidget {
             subtitle: 'Only you leave. The party carries on for everyone else',
             chevron: true,
             onTap: () async {
-              final ok = await _ask(context, 'Leave the party?', 'Only you leave. The others keep listening, and your music keeps playing on your own.', ok: 'Leave');
+              final ok = await _ask(
+                context,
+                'Leave the party?',
+                'Only you leave. The others keep listening, and your music keeps playing on your own.',
+                ok: 'Leave',
+              );
               if (ok) await party.leave();
             },
           ),
@@ -660,7 +782,12 @@ class PartyEndCard extends StatelessWidget {
             subtitle: 'Ends it for everyone',
             chevron: true,
             onTap: () async {
-              final ok = await _ask(context, 'End the party for everyone?', 'Everyone is taken out of the party. Their music keeps playing on their own.', ok: 'End party');
+              final ok = await _ask(
+                context,
+                'End the party for everyone?',
+                'Everyone is taken out of the party. Their music keeps playing on their own.',
+                ok: 'End party',
+              );
               if (ok) await party.endParty();
             },
           ),
@@ -684,7 +811,11 @@ class PartyResumeCard extends StatelessWidget {
           GroupRow(
             icon: Icons.play_circle_outline_rounded,
             title: s.host ? 'Resume your party' : 'Rejoin party ${s.code}',
-            subtitle: s.host ? 'Code ${s.code} · you\'re the host. It kept going while you were away' : (s.hostName == null || s.hostName!.isEmpty ? 'Go back in where the music is' : '${s.hostName}\'s party · go back in where the music is'),
+            subtitle: s.host
+                ? 'Code ${s.code} · you\'re the host. It kept going while you were away'
+                : (s.hostName == null || s.hostName!.isEmpty
+                      ? 'Go back in where the music is'
+                      : '${s.hostName}\'s party · go back in where the music is'),
             chevron: true,
             enabled: !party.connecting,
             onTap: party.connecting ? null : party.resume,

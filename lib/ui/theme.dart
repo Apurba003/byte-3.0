@@ -1,7 +1,7 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
+import 'motion.dart';
 import 'style.dart';
 
 /// Seed for the generated scheme (the logo's red); brand colours live in ByteColors.
@@ -42,6 +42,10 @@ ButtonLayerBuilder glassButtonBackground({required bool dark, Color? tint, bool 
 /// Reduce animation: pages appear instantly, no slide.
 class _NoTransitionBuilder extends PageTransitionsBuilder {
   const _NoTransitionBuilder();
+  @override
+  Duration get transitionDuration => Duration.zero;
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) => child;
 }
@@ -184,15 +188,9 @@ class ByteTheme {
       pageTransitionsTheme: PageTransitionsTheme(
         builders: reduceMotion
             ? {for (final p in TargetPlatform.values) p: const _NoTransitionBuilder()}
-            : const {
-          // A clean side slide everywhere (the fade-through on Android showed
-          // both pages at once, which looked like a glitch on real phones).
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
-        },
+            // 4.0: har platform par wahi spring page transition
+            // (fade + 0.98 scale + slide, motion.dart).
+            : {for (final p in TargetPlatform.values) p: const BytePageTransitionsBuilder()},
       ),
       splashFactory: InkSparkle.splashFactory,
       // thick, round-ended tracks like the strokes of the logo

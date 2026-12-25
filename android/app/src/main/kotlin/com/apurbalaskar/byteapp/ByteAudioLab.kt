@@ -87,6 +87,15 @@ class ByteAudioLab(messenger: BinaryMessenger) {
         // Byte's own channel stage (all players read it).
         ByteFxCore.current = ByteFxCore.Params(
             b("mono"), d("balance").toFloat(), b("crossfeed"), d("xfDb", -6.0).toFloat(), d("xfHz", 700.0).toFloat(), d("xfAmount", 1.0).toFloat(), 0.3f,
+            // 4.0 Spatial Audio: mid-side width + Haas + room PCM stage mein,
+            // limiter (DynamicsProcessing, -3 dB) iske baad guard karta hai.
+            if (b("spOn")) d("spWidth", 1.0).toFloat() else 1f,
+            if (b("spOn")) d("spHaasMs").toFloat() else 0f,
+            if (b("spOn")) d("spRoom").toFloat() else 0f,
+            if (b("spOn")) d("spCompDb").toFloat() else 0f,
+            // 4.0 8D rotation PCM stage mein (slow pan), limiter guard baad mein.
+            if (b("spOn")) d("spRotateHz").toFloat() else 0f,
+            if (b("spOn")) d("spRotateDepth").toFloat() else 0f,
         )
         @Suppress("UNCHECKED_CAST")
         val cut = (cfg["cutoffs"] as? List<Number>)?.map { it.toFloat() } ?: emptyList()
@@ -94,7 +103,7 @@ class ByteAudioLab(messenger: BinaryMessenger) {
         val gains = (cfg["gains"] as? List<Number>)?.map { it.toFloat() } ?: emptyList()
         @Suppress("UNCHECKED_CAST")
         val rvc = (cfg["reverb"] as? Map<String, Number>) ?: emptyMap()
-        val dpOn = b("eqOn") || b("mbcOn") || b("limiterOn")
+        val dpOn = b("eqOn") || b("mbcOn") || b("limiterOn") // limiterOn mein spatial guard bhi hai (Dart)
         // 2.0: an effect the phone refused when the session started (too many
         // effects at once) is retried on every config change, so Audio Lab
         // comes alive instead of staying silently dead for that song.

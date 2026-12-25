@@ -241,6 +241,7 @@ Future<void> main() async {
   if (!kIsWeb && Platform.environment['BYTE_PERFTEST'] == '1') unawaited(DesktopPerfTest.run());
   handler.pauseFadeMs = () => Services.i.lab.fadeOnPause ? Services.i.lab.fadeMs : 0;
   handler.keepTogether = (a, b) => Services.i.lab.keepTogether(a.albumId ?? a.album, b.albumId ?? b.album);
+  handler.mixStyle = () => Services.i.lab.mixStyle; // 4.0 MixIt transition style
   void applyPitch() => unawaited(handler.setPitch(Services.i.lab.pitchFor(settings.speed)));
   Services.i.lab.addListener(applyPitch);
   settings.addListener(applyPitch);

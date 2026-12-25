@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../services.dart';
+import 'motion.dart';
 import 'style.dart';
 
 /// Byte's liquid glass (Appearance → Liquid glass): frosted blur, a slight
@@ -175,9 +176,14 @@ class AnimatedGlassBlur extends StatelessWidget {
     } catch (_) {}
     return TweenAnimationBuilder<double>(
       tween: Tween(end: sigma),
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-      builder: (context, s, child) => s < 0.1 ? child! : BackdropFilter(filter: ImageFilter.blur(sigmaX: s, sigmaY: s), child: child),
+      duration: reduce ? Duration.zero : ByteMotion.content,
+      curve: ByteMotion.fade,
+      builder: (context, s, child) => s < 0.1
+          ? child!
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: s, sigmaY: s),
+              child: child,
+            ),
       child: child,
     );
   }
@@ -200,7 +206,12 @@ class GlassEdgePainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Colors.white.withValues(alpha: hi), Colors.white.withValues(alpha: lo), Colors.white.withValues(alpha: lo), Colors.white.withValues(alpha: hi * 0.55)],
+        colors: [
+          Colors.white.withValues(alpha: hi),
+          Colors.white.withValues(alpha: lo),
+          Colors.white.withValues(alpha: lo),
+          Colors.white.withValues(alpha: hi * 0.55),
+        ],
         stops: const [0, 0.38, 0.7, 1],
       ).createShader(Offset.zero & size);
     canvas.drawRRect(r, paint);
@@ -239,7 +250,18 @@ class LiquidGlass extends StatelessWidget {
   /// NO BackdropFilter. Dozens of blurred buttons on a list screen was
   /// the web/Windows jank; big surfaces keep the real frosted blur.
   final bool lite;
-  const LiquidGlass({super.key, required this.child, required this.radius, this.tint, this.dark, this.strong = false, this.shadow = false, this.blur, this.material = true, this.lite = false});
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    required this.radius,
+    this.tint,
+    this.dark,
+    this.strong = false,
+    this.shadow = false,
+    this.blur,
+    this.material = true,
+    this.lite = false,
+  });
 
   static Color baseTint({required bool dark, required bool strong, required int level}) {
     if (level == 0) return dark ? const Color(0xFF242428) : const Color(0xFFF7F7F9);
@@ -255,7 +277,9 @@ class LiquidGlass extends StatelessWidget {
         final level = glassLevel();
         final isDark = dark ?? Theme.of(context).brightness == Brightness.dark;
         final base = baseTint(dark: isDark, strong: strong, level: level);
-        final color = tint == null ? base : (level == 0 ? Color.alphaBlend(tint!.withValues(alpha: 1), base) : Color.alphaBlend(tint!, base));
+        final color = tint == null
+            ? base
+            : (level == 0 ? Color.alphaBlend(tint!.withValues(alpha: 1), base) : Color.alphaBlend(tint!, base));
         // Lite sigma, same frosted look: behind these near-solid tints a
         // 30+ sigma and an 18-22 sigma read identically, but the bigger
         // blur is the expensive part on web / Windows GPUs.
@@ -270,7 +294,10 @@ class LiquidGlass extends StatelessWidget {
                   : LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.center,
-                      colors: [Colors.white.withValues(alpha: isDark ? 0.10 : 0.30), Colors.white.withValues(alpha: 0)],
+                      colors: [
+                        Colors.white.withValues(alpha: isDark ? 0.10 : 0.30),
+                        Colors.white.withValues(alpha: 0),
+                      ],
                     ),
             ),
             child: CustomPaint(
@@ -281,12 +308,21 @@ class LiquidGlass extends StatelessWidget {
             ),
           ),
         );
-        body = ClipRRect(borderRadius: radius, child: AnimatedGlassBlur(sigma: sigma, child: body));
+        body = ClipRRect(
+          borderRadius: radius,
+          child: AnimatedGlassBlur(sigma: sigma, child: body),
+        );
         if (!shadow) return body;
         return DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12), blurRadius: 28, offset: const Offset(0, 10))],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
+              ),
+            ],
           ),
           child: body,
         );
@@ -304,7 +340,16 @@ class GlassCircleButton extends StatelessWidget {
   final double iconSize;
   final bool dark;
   final Color? iconColor;
-  const GlassCircleButton({super.key, required this.icon, required this.tooltip, this.onTap, this.size = 36, this.iconSize = 20, this.dark = true, this.iconColor});
+  const GlassCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onTap,
+    this.size = 36,
+    this.iconSize = 20,
+    this.dark = true,
+    this.iconColor,
+  });
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
@@ -317,7 +362,11 @@ class GlassCircleButton extends StatelessWidget {
         child: LiquidGlass(
           radius: BorderRadius.circular(size / 2),
           dark: dark,
-          child: SizedBox(width: size, height: size, child: Icon(icon, size: iconSize, color: iconColor ?? (dark ? Colors.white : BytePalette.of(context).label))),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(icon, size: iconSize, color: iconColor ?? (dark ? Colors.white : BytePalette.of(context).label)),
+          ),
         ),
       ),
     ),
@@ -339,7 +388,13 @@ Future<T?> showByteSheet<T>({
   bool showDragHandle = true,
 }) {
   const r = BorderRadius.vertical(top: Radius.circular(26));
+  var reduce = ByteMotion.reduced(context);
+  try {
+    reduce = reduce || Services.i.settings.reduceMotion;
+  } catch (_) {}
   return showModalBottomSheet<T>(
+    // 4.0: sheet spring slide-up + fade (barrier), reduce par instant.
+    sheetAnimationStyle: ByteMotion.sheetStyle(context, reduce: reduce),
     context: context,
     isScrollControlled: isScrollControlled,
     useSafeArea: useSafeArea,
@@ -383,7 +438,10 @@ class GlassSheetFrame extends StatelessWidget {
       tint: tint,
       child: Stack(
         children: [
-          Padding(padding: EdgeInsets.only(top: handle ? 22 : 8), child: child),
+          Padding(
+            padding: EdgeInsets.only(top: handle ? 22 : 8),
+            child: child,
+          ),
           if (handle)
             Positioned(
               top: 9,
@@ -393,7 +451,10 @@ class GlassSheetFrame extends StatelessWidget {
                 child: Container(
                   width: 38,
                   height: 5,
-                  decoration: BoxDecoration(color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.25), borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(
+                    color: (dark ? Colors.white : Colors.black).withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
               ),
             ),
@@ -405,7 +466,7 @@ class GlassSheetFrame extends StatelessWidget {
 
 /// A yes/no question on glass. True when [yes] was tapped.
 Future<bool> showGlassConfirm(BuildContext context, String title, String body, String yes) async {
-  final r = await showDialog<bool>(
+  final r = await showByteDialog<bool>(
     context: context,
     builder: (ctx) => GlassDialog(
       title: Text(title),
@@ -473,13 +534,19 @@ class GlassDialog extends StatelessWidget {
                 if (title != null)
                   Padding(
                     padding: const EdgeInsets.only(right: 8, bottom: 10),
-                    child: DefaultTextStyle(style: t.textTheme.titleLarge!.copyWith(color: fg, fontWeight: FontWeight.w700), child: title!),
+                    child: DefaultTextStyle(
+                      style: t.textTheme.titleLarge!.copyWith(color: fg, fontWeight: FontWeight.w700),
+                      child: title!,
+                    ),
                   ),
                 if (content != null)
                   Flexible(
                     child: Padding(
                       padding: contentPadding ?? const EdgeInsets.only(right: 8),
-                      child: DefaultTextStyle(style: t.textTheme.bodyMedium!.copyWith(color: fg.withValues(alpha: 0.8), fontSize: 15), child: content!),
+                      child: DefaultTextStyle(
+                        style: t.textTheme.bodyMedium!.copyWith(color: fg.withValues(alpha: 0.8), fontSize: 15),
+                        child: content!,
+                      ),
                     ),
                   ),
                 if (actions != null && actions!.isNotEmpty)
@@ -513,16 +580,31 @@ class GlassToast extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         child: action == null
-            ? Text(text, style: TextStyle(color: dark ? Colors.white : BytePalette.of(context).label, fontSize: 15, fontWeight: FontWeight.w600))
+            ? Text(
+                text,
+                style: TextStyle(color: dark ? Colors.white : BytePalette.of(context).label, fontSize: 15, fontWeight: FontWeight.w600),
+              )
             : Row(
                 children: [
                   Expanded(
-                    child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: dark ? Colors.white : BytePalette.of(context).label, fontSize: 15, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: dark ? Colors.white : BytePalette.of(context).label,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   TextButton(
                     key: const ValueKey('glass-toast-action'),
                     onPressed: onAction,
-                    child: Text(action!, style: TextStyle(color: BytePalette.of(context).accent, fontWeight: FontWeight.w700, fontSize: 15)),
+                    child: Text(
+                      action!,
+                      style: TextStyle(color: BytePalette.of(context).accent, fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
                   ),
                 ],
               ),

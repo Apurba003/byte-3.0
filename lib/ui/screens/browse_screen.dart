@@ -218,6 +218,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                 itemCount: tracks.length,
                 itemBuilder: (c, i) => SongTile(
                   item: tracks[i],
+                  entranceIndex: i,
                   index: i,
                   showArt: it.kind != ItemKind.album,
                   onTap: () => Services.i.player.playItems(playable, start: playable.indexOf(tracks[i]).clamp(0, playable.length), from: p.header.title),

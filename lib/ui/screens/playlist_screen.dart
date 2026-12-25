@@ -1,5 +1,8 @@
 import '../../core/models.dart';
+import '../motion.dart';
+
 import 'package:flutter/material.dart';
+
 import '../style.dart' show bottomBarSpace;
 
 import '../../services.dart';
@@ -42,7 +45,7 @@ class PlaylistScreen extends StatelessWidget {
                       Services.i.player.addToQueue(items);
                       if (context.mounted) toast(context, 'Added to queue');
                     case 'delete':
-                      final ok = await showDialog<bool>(
+                      final ok = await showByteDialog<bool>(
                         context: context,
                         builder: (c) => GlassDialog(
                           title: Text('Delete "${p.name}"?'),
@@ -89,7 +92,11 @@ class PlaylistScreen extends StatelessWidget {
                           children: [
                             Text(p.name, style: t.headlineSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 4),
-                            Text(total > 0 ? '${songCount(items.length)} • ${fmtTotal(total)}' : songCount(items.length), key: const ValueKey('list-total'), style: t.bodyMedium),
+                            Text(
+                              total > 0 ? '${songCount(items.length)} • ${fmtTotal(total)}' : songCount(items.length),
+                              key: const ValueKey('list-total'),
+                              style: t.bodyMedium,
+                            ),
                           ],
                         ),
                       ),
@@ -173,6 +180,7 @@ class PlaylistScreen extends StatelessWidget {
                     type: MaterialType.transparency,
                     child: SongTile(
                       swipe: false,
+                      entranceIndex: i,
                       item: items[i],
                       onTap: () {
                         Services.i.player.playItems(items, start: i, from: p.name);

@@ -20,6 +20,7 @@ import 'screens/listen_together_screen.dart';
 import 'widgets.dart';
 import 'dj_talk.dart';
 import 'glass.dart';
+import 'motion.dart';
 
 enum NpTab { song, lyrics, queue }
 
@@ -30,19 +31,16 @@ class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key, this.initial = NpTab.song});
 
   static Future<void> open(BuildContext context, {NpTab tab = NpTab.song}) {
+    final reduce = ByteMotion.reduced(context) || Services.i.settings.reduceMotion;
     return Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder(
         opaque: false,
-        transitionDuration: const Duration(milliseconds: 420),
-        reverseTransitionDuration: const Duration(milliseconds: 320),
+        transitionDuration: reduce ? Duration.zero : ByteMotion.player,
+        reverseTransitionDuration: reduce ? Duration.zero : ByteMotion.playerReverse,
         pageBuilder: (_, _, _) => NowPlayingScreen(initial: tab),
-        transitionsBuilder: (_, a, _, child) {
-          final c = CurvedAnimation(parent: a, curve: Curves.easeOutQuart, reverseCurve: Curves.easeInCubic);
-          return SlideTransition(
-            position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(c),
-            child: child,
-          );
-        },
+        // 4.0: mini-player se spring scale/fade/slide-up (artwork Hero ke
+        // saath shared-element feel), band hona iska reverse.
+        transitionsBuilder: (_, a, _, child) => reduce ? child : ByteMotion.playerTransition(a, child),
       ),
     );
   }
@@ -215,8 +213,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       right: 0,
                       child: AnimatedOpacity(
                         opacity: bleed ? 1 : 0,
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
+                        duration: ByteMotion.dur(context, ByteMotion.content),
+                        curve: ByteMotion.gentle,
                         child: ValueListenableBuilder<double>(
                           valueListenable: _controlsTop,
                           builder: (context, top, _) => FullBleedCover(item: it, controlsTop: top),
@@ -262,8 +260,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     builder: (context, idle, child) {
       final hide = idle && _lyricsOnScreen;
       return AnimatedSize(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+        duration: ByteMotion.dur(context, ByteMotion.content),
+        curve: ByteMotion.gentle,
         child: hide ? const SizedBox(width: double.infinity, height: 0) : child,
       );
     },
@@ -324,8 +322,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           _foldingGrabber(context, caption: bleed),
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
-              switchInCurve: Curves.easeOutCubic,
+              duration: ByteMotion.dur(context, ByteMotion.content),
+              transitionBuilder: ByteMotion.contentSwitch,
               child: switch (mode) {
                 // (the full-bleed cover sits behind, under the status bar)
                 PlayerMode.song when bleed => const SizedBox.expand(key: ValueKey('bleed')),
@@ -336,11 +334,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                     ValueListenableBuilder<bool>(
                       valueListenable: LyricsPane.idle,
                       builder: (context, idle, child) => AnimatedSize(
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
+                        duration: ByteMotion.dur(context, ByteMotion.content),
+                        curve: ByteMotion.gentle,
                         child: AnimatedOpacity(
                           opacity: idle ? 0 : 1,
-                          duration: const Duration(milliseconds: 240),
+                          duration: ByteMotion.dur(context, ByteMotion.content),
                           child: idle ? const SizedBox(width: double.infinity) : child,
                         ),
                       ),
@@ -415,8 +413,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 builder: (context, c) => Row(
                   children: [
                     AnimatedSize(
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutCubic,
+                      duration: ByteMotion.dur(context, ByteMotion.content),
+                      curve: ByteMotion.gentle,
                       child: full
                           ? SizedBox(
                               width: poster ? lyricsPosterWidth(c.maxWidth) : 0,
@@ -447,8 +445,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       child: Column(
                         children: [
                           AnimatedSize(
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOutCubic,
+                            duration: ByteMotion.dur(context, ByteMotion.content),
+                            curve: ByteMotion.gentle,
                             child: full
                                 ? const SizedBox(width: double.infinity)
                                 : Padding(
@@ -469,7 +467,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(maxWidth: full ? 880 : double.infinity),
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 300),
+                                  duration: ByteMotion.dur(context, ByteMotion.content),
+                                  transitionBuilder: ByteMotion.contentSwitch,
                                   child: sideTab == NpTab.lyrics ? const _LyricsArea(key: ValueKey('l')) : const _QueuePage(key: ValueKey('q')),
                                 ),
                               ),
@@ -522,8 +521,8 @@ class _LyricsPoster extends StatelessWidget {
         if (art < 96) return const SizedBox.shrink();
         return Center(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 420),
-            switchInCurve: Curves.easeOutCubic,
+            duration: ByteMotion.dur(context, ByteMotion.art),
+            transitionBuilder: ByteMotion.artSwitch,
             child: SizedBox(
               key: ValueKey('poster-${item.id}'),
               width: art,
@@ -632,8 +631,8 @@ class _PlayerControls extends StatelessWidget {
         final st = Services.i.settings;
         final immersive = mode == PlayerMode.lyrics && (LyricsPane.browsing.value || LyricsPane.idle.value);
         return AnimatedSize(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
+          duration: ByteMotion.dur(context, ByteMotion.content),
+          curve: ByteMotion.gentle,
           alignment: Alignment.topCenter,
           child: immersive
               ? const SizedBox(width: double.infinity, height: 0)
@@ -810,8 +809,10 @@ class FullBleedCover extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final h = heightFor(size, controlsTop);
     return IgnorePointer(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 420),
+      child: RepaintBoundary(
+        child: AnimatedSwitcher(
+        duration: ByteMotion.dur(context, ByteMotion.art),
+        transitionBuilder: ByteMotion.artSwitch,
         child: ShaderMask(
           key: ValueKey(item.id),
           shaderCallback: (r) => const LinearGradient(
@@ -838,6 +839,7 @@ class FullBleedCover extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -914,12 +916,13 @@ class _SongArt extends StatelessWidget {
             return Center(
               child: AnimatedScale(
                 scale: playing || full ? 1 : 0.88,
-                duration: const Duration(milliseconds: 520),
-                curve: Curves.easeOutBack,
+                duration: ByteMotion.dur(context, ByteMotion.art),
+                curve: ByteMotion.snappy,
                 child: Hero(
                   tag: 'np-art',
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 420),
+                    duration: ByteMotion.dur(context, ByteMotion.art),
+                    transitionBuilder: ByteMotion.artSwitch,
                     child: Container(
                       key: ValueKey('${item.id}$full'),
                       decoration: BoxDecoration(
@@ -987,16 +990,21 @@ class _Segments extends StatelessWidget {
                   onChanged(o);
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOut,
+                  duration: ByteMotion.dur(context, ByteMotion.tab),
+                  curve: ByteMotion.snappy,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(
                     color: value == o ? Colors.white.withValues(alpha: 0.9) : Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
                   ),
-                  child: Text(
+                  child: AnimatedScale(
+                    scale: value == o && !ByteMotion.reduced(context) ? 1.06 : 1,
+                    duration: ByteMotion.dur(context, ByteMotion.tab),
+                    curve: ByteMotion.bouncy,
+                    child: Text(
                     label(o),
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: value == o ? Colors.black : Colors.white),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: value == o ? Colors.black : Colors.white),
+                    ),
                   ),
                 ),
               ),
@@ -1172,7 +1180,7 @@ class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateM
   late final AnimationController _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 360));
   late final Animation<double> _scale = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.32).chain(CurveTween(curve: Curves.easeOut)), weight: 40),
-    TweenSequenceItem(tween: Tween(begin: 1.32, end: 1.0).chain(CurveTween(curve: Curves.elasticOut)), weight: 60),
+    TweenSequenceItem(tween: Tween(begin: 1.32, end: 1.0).chain(CurveTween(curve: ByteMotion.bouncy)), weight: 60),
   ]).animate(_pop);
 
   @override

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/models.dart';
 import '../services.dart';
+import 'motion.dart';
 import 'screens/browse_screen.dart';
 import 'screens/playlist_screen.dart';
 import 'widgets.dart';
@@ -30,19 +31,10 @@ void openItem(BuildContext context, Item item, {String? heroTag}) {
 }
 
 Route<T> fadeRoute<T>(Widget page) => PageRouteBuilder<T>(
-  transitionDuration: const Duration(milliseconds: 380),
-  reverseTransitionDuration: const Duration(milliseconds: 300),
+  transitionDuration: ByteMotion.page,
+  reverseTransitionDuration: ByteMotion.pageReverse,
   pageBuilder: (_, _, _) => page,
-  transitionsBuilder: (_, a, _, child) {
-    final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    return FadeTransition(
-      opacity: c,
-      child: SlideTransition(
-        position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(c),
-        child: child,
-      ),
-    );
-  },
+  transitionsBuilder: (context, a, secondary, child) => ByteMotion.reduced(context) ? child : ByteMotion.pageTransition(a, secondary, child),
 );
 
 Future<List<Item>> tracksOf(Item collection) async {

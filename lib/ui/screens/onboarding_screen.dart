@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../motion.dart';
 
 import '../../services.dart';
 import '../style.dart';
@@ -41,7 +42,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       backgroundColor: p.bg,
       body: SafeArea(
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 380),
+          duration: ByteMotion.dur(context, const Duration(milliseconds: 380)),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (c, a) => FadeTransition(

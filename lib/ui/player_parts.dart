@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'motion.dart';
+
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
@@ -385,7 +388,7 @@ class _RoundIcon extends StatelessWidget {
         // 1.4.1, like the reference: plain icons on the background; the one
         // that is on gets a white rounded backing
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: ByteMotion.dur(context, const Duration(milliseconds: 220)),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(color: on ? Colors.white : Colors.white.withValues(alpha: 0), borderRadius: BorderRadius.circular(14)),
           child: SizedBox(
@@ -430,7 +433,7 @@ class QueueModesPill extends StatelessWidget {
                   tap();
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                  duration: ByteMotion.dur(context, const Duration(milliseconds: 200)),
                   width: 50,
                   height: 36,
                   decoration: BoxDecoration(color: on ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(18)),
@@ -447,8 +450,18 @@ class QueueModesPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  seg(Icons.shuffle_rounded, 'Shuffle', shuffle, () => p.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all)),
-                  seg(repeat == q.RepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded, 'Repeat', repeat != q.RepeatMode.off, p.cycleRepeat),
+                  seg(
+                    Icons.shuffle_rounded,
+                    'Shuffle',
+                    shuffle,
+                    () => p.setShuffleMode(shuffle ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all),
+                  ),
+                  seg(
+                    repeat == q.RepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                    'Repeat',
+                    repeat != q.RepeatMode.off,
+                    p.cycleRepeat,
+                  ),
                   seg(Icons.all_inclusive_rounded, 'Autoplay similar songs', auto, () => Services.i.settings.autoplay = !auto),
                 ],
               ),
@@ -476,7 +489,8 @@ class PlayerContextLine extends StatelessWidget {
           final next = party != null
               ? (party.isEmpty ? null : party.first)
               : (p.queueModel.position + 1 < p.queueModel.playOrder.length ? p.queueModel.playOrder[p.queueModel.position + 1] : null);
-          final text = from ?? (next != null ? 'Next: ${next.title}' : (Services.i.settings.autoplay ? 'Similar songs next' : 'End of queue'));
+          final text =
+              from ?? (next != null ? 'Next: ${next.title}' : (Services.i.settings.autoplay ? 'Similar songs next' : 'End of queue'));
           return InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: onTap,
@@ -567,14 +581,18 @@ class _NextLyricLineState extends State<NextLyricLine> with SingleTickerProvider
     });
     Lyrics l;
     try {
-      l = await Services.i.lyrics.forItem(it, durationSec: playingDurationSec(it), durationIsPlaying: true).timeout(const Duration(seconds: 10));
+      l = await Services.i.lyrics
+          .forItem(it, durationSec: playingDurationSec(it), durationIsPlaying: true)
+          .timeout(const Duration(seconds: 10));
     } catch (_) {
       l = const Lyrics.none();
     }
     if (!mounted || _for?.id != it.id) return;
     // the letters the person picked, same words; lyrics in another script
     // (Urdu, Hindi, Bengali…) show their Roman letters here (1.4.3)
-    final look = l.kind == LyricsKind.synced ? defaultLookFor(l, Services.i.settings.lyricsScript, picked: Services.i.settings.lyricsLook) : LyricsLook.original;
+    final look = l.kind == LyricsKind.synced
+        ? defaultLookFor(l, Services.i.settings.lyricsScript, picked: Services.i.settings.lyricsLook)
+        : LyricsLook.original;
     final shown = l.kind == LyricsKind.synced ? lyricsInLook(l, look) : l;
     setState(() {
       _clock = shown.kind == LyricsKind.synced && shown.lines.isNotEmpty
@@ -641,7 +659,7 @@ class _NextLyricLineState extends State<NextLyricLine> with SingleTickerProvider
           height: 24,
           child: ClipRect(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 380),
+              duration: ByteMotion.dur(context, const Duration(milliseconds: 380)),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               // the old line slides up and fades while the new one rises in
@@ -665,13 +683,22 @@ class _NextLyricLineState extends State<NextLyricLine> with SingleTickerProvider
                   ],
                   Flexible(
                     child: _loading || c == null || idx < 0
-                        ? Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style.copyWith(color: Colors.white.withValues(alpha: 0.5)))
+                        ? Text(
+                            text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style.copyWith(color: Colors.white.withValues(alpha: 0.5)),
+                          )
                         : ValueListenableBuilder<int>(
                             valueListenable: _ms,
                             builder: (context, ms, _) => MiniLyricFill(text: text, fill: miniLineFill(c, idx, ms), style: style),
                           ),
                   ),
-                  if (!_loading) Padding(padding: const EdgeInsets.only(left: 2), child: Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white.withValues(alpha: 0.6))),
+                  if (!_loading)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white.withValues(alpha: 0.6)),
+                    ),
                 ],
               ),
             ),
@@ -718,9 +745,19 @@ class MiniLyricFill extends StatelessWidget {
         final scaler = MediaQuery.textScalerOf(context);
         // measure in the font the Text will really use (the app's font)
         final style = DefaultTextStyle.of(context).style.merge(this.style);
-        final all = TextPainter(text: TextSpan(text: text, style: style), textDirection: dir, maxLines: 1, textScaler: scaler)..layout();
+        final all = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: dir,
+          maxLines: 1,
+          textScaler: scaler,
+        )..layout();
         final n = (text.length * fill).round().clamp(0, text.length);
-        final pre = TextPainter(text: TextSpan(text: text.substring(0, n), style: style), textDirection: dir, maxLines: 1, textScaler: scaler)..layout();
+        final pre = TextPainter(
+          text: TextSpan(text: text.substring(0, n), style: style),
+          textDirection: dir,
+          maxLines: 1,
+          textScaler: scaler,
+        )..layout();
         final shown = math.min(all.width, cons.maxWidth.isFinite ? cons.maxWidth : all.width);
         final edge = shown <= 0 ? 0.0 : (pre.width / shown).clamp(0.0, 1.0);
         final lit = style.color ?? Colors.white;
@@ -769,20 +806,22 @@ Future<void> showOutputSheet(BuildContext context) {
                 ),
                 if (!onWeb) const SizedBox(height: 8),
                 if (!onWeb)
-                _OutCard(
-                  icon: casting ? Icons.cast_connected_rounded : Icons.cast_rounded,
-                  title: casting ? (s.cast.device?.name ?? 'Cast') : 'Cast',
-                  subtitle: casting ? 'Playing here' : 'TVs and speakers that support casting',
-                  trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white70),
-                  onTap: () => showCastDialog(c),
-                ),
+                  _OutCard(
+                    icon: casting ? Icons.cast_connected_rounded : Icons.cast_rounded,
+                    title: casting ? (s.cast.device?.name ?? 'Cast') : 'Cast',
+                    subtitle: casting ? 'Playing here' : 'TVs and speakers that support casting',
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                    onTap: () => showCastDialog(c),
+                  ),
                 if (s.sync.active) ...[
                   const SizedBox(height: 16),
                   Text('Byte Connect', style: Theme.of(c).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 4),
                   Text(
                     s.sync.isController
-                        ? (s.sync.activeOnline ? 'Playing on ${s.sync.activeDeviceName} · this device is only the remote' : '${s.sync.activeDeviceName} is offline · tap This device to play here')
+                        ? (s.sync.activeOnline
+                              ? 'Playing on ${s.sync.activeDeviceName} · this device is only the remote'
+                              : '${s.sync.activeDeviceName} is offline · tap This device to play here')
                         : 'Pick a device: the song plays there, this device becomes the remote',
                     style: const TextStyle(color: Colors.white70, fontSize: 12.5),
                   ),
@@ -797,13 +836,19 @@ Future<void> showOutputSheet(BuildContext context) {
                   for (final d in s.sync.devices.value.where((d) => d.id != s.sync.deviceId)) ...[
                     const SizedBox(height: 8),
                     _OutCard(
-                      icon: d.platform == 'Windows' ? Icons.laptop_windows_rounded : (d.platform == 'Web' ? Icons.language_rounded : Icons.smartphone_rounded),
+                      icon: d.platform == 'Windows'
+                          ? Icons.laptop_windows_rounded
+                          : (d.platform == 'Web' ? Icons.language_rounded : Icons.smartphone_rounded),
                       title: d.name,
                       subtitle: s.sync.activeDeviceId.value == d.id
                           ? (d.onlineAt(DateTime.now().millisecondsSinceEpoch) ? 'Playing here · you are the remote' : 'Offline')
-                          : (d.onlineAt(DateTime.now().millisecondsSinceEpoch) ? '${d.platform} · tap to play there' : '${d.platform} · offline'),
+                          : (d.onlineAt(DateTime.now().millisecondsSinceEpoch)
+                                ? '${d.platform} · tap to play there'
+                                : '${d.platform} · offline'),
                       trailing: s.sync.activeDeviceId.value == d.id ? const Icon(Icons.graphic_eq_rounded, color: Colors.white) : null,
-                      onTap: d.onlineAt(DateTime.now().millisecondsSinceEpoch) && s.sync.activeDeviceId.value != d.id ? () => s.transferToDevice(d) : null,
+                      onTap: d.onlineAt(DateTime.now().millisecondsSinceEpoch) && s.sync.activeDeviceId.value != d.id
+                          ? () => s.transferToDevice(d)
+                          : null,
                     ),
                   ],
                 ],
@@ -970,7 +1015,7 @@ String pipelineSummary() {
   return '$mode · ${_khz(info.sampleRate ?? 48000)}';
 }
 
-Future<void> showPipelineDialog(BuildContext context) => showDialog<void>(
+Future<void> showPipelineDialog(BuildContext context) => showByteDialog<void>(
   context: context,
   builder: (c) => GlassDialogShell(
     dark: true,
@@ -1025,7 +1070,12 @@ Future<void> showPipelineDialog(BuildContext context) => showDialog<void>(
                                   children: [
                                     Text(
                                       stages[i].name.toUpperCase(),
-                                      style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6),
+                                      style: const TextStyle(
+                                        color: Colors.white60,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.6,
+                                      ),
                                     ),
                                     const SizedBox(height: 4),
                                     for (final (k, v) in stages[i].rows)
@@ -1060,7 +1110,11 @@ Future<void> showPipelineDialog(BuildContext context) => showDialog<void>(
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(46)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(46),
+                  ),
                   onPressed: () => Navigator.pop(c),
                   child: const Text('Done'),
                 ),
@@ -1078,7 +1132,7 @@ Future<void> showPipelineDialog(BuildContext context) => showDialog<void>(
 Future<void> showCastDialog(BuildContext context) {
   final cast = Services.i.cast;
   unawaited(cast.scan());
-  return showDialog<void>(
+  return showByteDialog<void>(
     context: context,
     builder: (c) => GlassDialogShell(
       dark: true,
@@ -1161,7 +1215,11 @@ Future<void> showCastDialog(BuildContext context) {
                 if (cast.error != null) Text(cast.error!, style: const TextStyle(color: Color(0xFFFF6B6B))),
                 const SizedBox(height: 8),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(46)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size.fromHeight(46),
+                  ),
                   onPressed: () => Navigator.pop(c),
                   child: const Text('Done'),
                 ),
@@ -1251,7 +1309,12 @@ Future<void> showPlayerMore(BuildContext context, Item it) {
               // 3.0.8 (Apu): pura option yahi — loudness aur bass yahi se
               // aasani se select ho, full Audio Lab bhi ek tap par.
               _PlayerAudioLab(sheetContext: c, pageContext: context),
-              row(Icons.info_outline_rounded, 'Song info', () => showSongInfo(context, it), sub: 'Release year, your plays and listening time'),
+              row(
+                Icons.info_outline_rounded,
+                'Song info',
+                () => showSongInfo(context, it),
+                sub: 'Release year, your plays and listening time',
+              ),
               row(
                 s.party.active ? Icons.people_rounded : Icons.people_outline_rounded,
                 'Listen together',
@@ -1259,7 +1322,11 @@ Future<void> showPlayerMore(BuildContext context, Item it) {
                 sub: s.party.active ? 'In a party' : 'Play the same song with friends',
               ),
               if (!it.isLocal)
-                row(Icons.ios_share_rounded, 'Share', () => SharePlus.instance.share(ShareParams(text: '${it.title} — ${it.artistLine}\n${shareUrlFor(it)}'))),
+                row(
+                  Icons.ios_share_rounded,
+                  'Share',
+                  () => SharePlus.instance.share(ShareParams(text: '${it.title} — ${it.artistLine}\n${shareUrlFor(it)}')),
+                ),
               row(Icons.more_horiz_rounded, 'More options', () => showItemMenu(context, it)),
               const SizedBox(height: 8),
             ],
@@ -1299,7 +1366,12 @@ class _PlayerAudioLabState extends State<_PlayerAudioLab> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                   Text(_db(value), style: const TextStyle(color: Colors.white60)),
                 ],
               ),
@@ -1314,9 +1386,20 @@ class _PlayerAudioLabState extends State<_PlayerAudioLab> {
           children: [
             ListTile(
               leading: const Icon(Icons.tune_rounded, color: Colors.white),
-              title: const Text('Audio Lab', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              title: const Text(
+                'Audio Lab',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
               subtitle: Text(
-                caps.loudness ? (on ? 'Loudness ${_db(lab.loudBoost)} · Bass ${_db(lab.loudBassDb)}' : 'Loudness off') : caps.note,
+                caps.loudness
+                    ? '${on ? 'Loudness ${_db(lab.loudBoost)} · Bass ${_db(lab.loudBassDb)}' : 'Loudness off'}${caps.spatial && lab.spatialOn ? ' · Spatial ${switch (lab.spatialMode) {
+                              SpatialMode.wide => 'Wide',
+                              SpatialMode.concert => 'Concert',
+                              SpatialMode.threeD => '3D',
+                              SpatialMode.eightD => '8D',
+                              SpatialMode.off => '',
+                            }}' : ''}${caps.eq && lab.tiltDb.abs() > 0.01 ? ' · Tilt ${_db(lab.tiltDb)}' : ''}${caps.crossfeed && lab.crossfeedOn ? ' · Crossfeed ${(lab.crossfeedAmount * 100).round()}%' : ''}'
+                    : caps.note,
                 style: const TextStyle(color: Colors.white60),
               ),
               trailing: Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: Colors.white60),
@@ -1325,7 +1408,10 @@ class _PlayerAudioLabState extends State<_PlayerAudioLab> {
             if (_open) ...[
               ListTile(
                 contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                title: const Text('Loudness', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Loudness',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Louder, bass grows with the boost, never clipping', style: TextStyle(color: Colors.white60)),
                 trailing: ByteSwitch(value: on, onChanged: caps.loudness ? (v) => lab.loudOn = v : null),
                 onTap: caps.loudness ? () => lab.loudOn = !lab.loudOn : null,
@@ -1356,19 +1442,122 @@ class _PlayerAudioLabState extends State<_PlayerAudioLab> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => lab.loudBassManualDb = null,
-                      child: const Text('Bass auto (boost ke saath badhe)'),
-                    ),
+                    child: TextButton(onPressed: () => lab.loudBassManualDb = null, child: const Text('Bass auto (boost ke saath badhe)')),
                   ),
                 ),
+              // 4.0 Spatial Audio yahi 3 dots se: mode chips + strength.
+              ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                title: const Text(
+                  'Spatial audio',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  caps.spatial ? 'Chauda, aas-paas wala sound, limiter guard ke saath' : 'Not available ${caps.place}',
+                  style: const TextStyle(color: Colors.white60),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final m in SpatialMode.values)
+                      ChoiceChip(
+                        label: Text(switch (m) {
+                          SpatialMode.off => 'Off',
+                          SpatialMode.wide => 'Wide',
+                          SpatialMode.concert => 'Concert',
+                          SpatialMode.threeD => '3D',
+                          SpatialMode.eightD => '8D',
+                        }),
+                        selected: lab.spatialMode == m,
+                        onSelected: caps.spatial ? (_) => lab.spatialMode = m : null,
+                      ),
+                  ],
+                ),
+              ),
+              if (caps.spatial && lab.spatialOn)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Spatial strength',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          Text('${(lab.spatialStrength * 100).round()}%', style: const TextStyle(color: Colors.white60)),
+                        ],
+                      ),
+                      Slider(value: lab.spatialStrength, min: 0, max: 1, onChanged: (v) => lab.spatialStrength = v),
+                    ],
+                  ),
+                ),
+              // 4.0 Tilt + Crossfeed yahi 3 dots se (main controls).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Tilt (warm ↔ bright)',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Text(caps.eq ? _db(lab.tiltDb) : caps.note, style: const TextStyle(color: Colors.white60)),
+                      ],
+                    ),
+                    Slider(
+                      value: lab.tiltDb.clamp(-AudioLab.tiltMaxDb, AudioLab.tiltMaxDb),
+                      min: -AudioLab.tiltMaxDb,
+                      max: AudioLab.tiltMaxDb,
+                      divisions: 24,
+                      onChanged: caps.eq ? (v) => lab.tiltDb = v : null,
+                    ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Crossfeed (headphone)',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Text(
+                          caps.crossfeed ? '${((lab.crossfeedOn ? lab.crossfeedAmount : 0) * 100).round()}%' : caps.note,
+                          style: const TextStyle(color: Colors.white60),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: lab.crossfeedOn ? lab.crossfeedAmount : 0,
+                      min: 0,
+                      max: 1,
+                      onChanged: caps.crossfeed ? (v) => lab.setCrossfeedSimple(v) : null,
+                    ),
+                  ],
+                ),
+              ),
               ListTile(
                 leading: const Icon(Icons.open_in_new_rounded, color: Colors.white),
-                title: const Text('Open full Audio Lab', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Open full Audio Lab',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Equalizer, reverb, quality, sab kuch', style: TextStyle(color: Colors.white60)),
                 onTap: () {
                   Navigator.pop(widget.sheetContext);
-                  Navigator.of(widget.pageContext, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const AudioLabScreen()));
+                  Navigator.of(
+                    widget.pageContext,
+                    rootNavigator: true,
+                  ).push(MaterialPageRoute<void>(builder: (_) => const AudioLabScreen()));
                 },
               ),
             ],
@@ -1394,10 +1583,14 @@ Future<void> showSongInfo(BuildContext context, Item it) {
   final first = hist.isEmpty ? null : hist.map((h) => h.at).reduce((a, b) => a.isBefore(b) ? a : b);
   final last = hist.isEmpty ? null : hist.map((h) => h.at).reduce((a, b) => a.isAfter(b) ? a : b);
   final stream = s.player.current.value?.id == it.id ? s.player.currentStream.value : null;
-  String day(DateTime d) => '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]} ${d.year}';
+  String day(DateTime d) =>
+      '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]} ${d.year}';
   final year = it.albumId == null
       ? Future<String?>.value(null)
-      : s.yt.album(it.albumId!).then((p) => releaseYearFrom(p.header.subtitle) ?? releaseYearFrom(p.header.secondSubtitle)).catchError((_) => null);
+      : s.yt
+            .album(it.albumId!)
+            .then((p) => releaseYearFrom(p.header.subtitle) ?? releaseYearFrom(p.header.secondSubtitle))
+            .catchError((_) => null);
   return showByteSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1409,8 +1602,19 @@ Future<void> showSongInfo(BuildContext context, Item it) {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 120, child: Text(k, style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600))),
-                  Expanded(child: Text(v, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  SizedBox(
+                    width: 120,
+                    child: Text(
+                      k,
+                      style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      v,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ],
               ),
             );
@@ -1429,21 +1633,37 @@ Future<void> showSongInfo(BuildContext context, Item it) {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(it.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                        Text(it.artistLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
+                        Text(
+                          it.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          it.artistLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              const Text('Song', style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+              const Text(
+                'Song',
+                style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6),
+              ),
               row('Album', it.album),
               FutureBuilder<String?>(future: year, builder: (_, y) => row('Released', y.data)),
               row('Length', it.durationSec == null ? null : fmtDuration(it.durationSec)),
               if (stream != null) row('Stream', '${stream.isMp4 ? 'AAC' : 'Opus'} · ${(stream.bitrate / 1000).round()} kbps'),
               const SizedBox(height: 10),
-              const Text('You', style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+              const Text(
+                'You',
+                style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6),
+              ),
               row('Plays', plays == 0 ? 'Not counted yet' : '$plays'),
               row('Listened', ms < 60000 ? null : '${ms ~/ 60000} min'),
               row('First played', first == null ? null : day(first)),

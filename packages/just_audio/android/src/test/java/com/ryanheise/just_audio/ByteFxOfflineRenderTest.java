@@ -84,6 +84,32 @@ public final class ByteFxOfflineRenderTest {
         check(loBleed > -8 && loBleed < -4, "crossfeed: 100 Hz reaches the other ear at " + String.format("%.1f", loBleed) + " dB (set -6)");
         check(hiBleed < loBleed - 12, "crossfeed: 8 kHz bleeds much less (" + String.format("%.1f", hiBleed) + " dB)");
 
+        // 4.0 Spatial Audio: side signal (L = -R) width k se badhe, comp
+        // guard ke saath; centre signal (L = R) sirf comp se halka ho.
+        float[] sideOnly = sine(rate, rate, 440, 0.8f, -0.8f);
+        float kWide = 1.32f; // Wide default (strength 0.4)
+        float compWide = (float) (-10 * Math.log10((1 + kWide * kWide) / 2));
+        ByteFxCore.Params spWide = new ByteFxCore.Params(false, 0f, false, -6f, 700f, 0f, 0.3f, kWide, 0.08f, 0f, compWide);
+        float[] spOut = render(sideOnly, rate, spWide);
+        double sideGain = db(rms(spOut, 0, skip) / rms(sideOnly, 0, skip));
+        check(Math.abs(sideGain - (db(kWide) + compWide)) < 0.3, "spatial Wide: side gain " + String.format("%.2f", sideGain) + " dB (width+comp)");
+        float[] centre = sine(rate, rate, 440, 0.8f, 0.8f);
+        float[] spCentre = render(centre, rate, spWide);
+        double centreGain = db(rms(spCentre, 0, skip) / rms(centre, 0, skip));
+        check(Math.abs(centreGain - compWide) < 0.3, "spatial Wide: centre sirf comp guard " + String.format("%.2f", centreGain) + " dB");
+        // Concert room: band hone ke baad bhi halki tail bache, phate nahi.
+        float[] burst = new float[rate * 2];
+        for (int i = 0; i < rate / 4; i++) { float v = (float) (0.8 * Math.sin(2 * Math.PI * 440 * i / rate)); burst[2 * i] = v; burst[2 * i + 1] = -v; }
+        ByteFxCore.Params spConcert = new ByteFxCore.Params(false, 0f, false, -6f, 700f, 0f, 0.3f, 1.52f, 0.29f, 0.14f, -1.9f);
+        float[] roomOut = render(burst, rate, spConcert);
+        double tail = rms(roomOut, 0, rate / 2);
+        double peak = 0; for (float v : roomOut) peak = Math.max(peak, Math.abs(v));
+        check(tail > 1e-4, "spatial Concert: room tail sunai de (" + String.format("%.4f", tail) + ")");
+        check(peak < 1.0, "spatial Concert: peak clip nahi (" + String.format("%.3f", peak) + ")");
+        // Mono mein spatial rest kare: dono side barabar.
+        float[] spMono = render(sideOnly, rate, new ByteFxCore.Params(true, 0f, false, -6f, 700f, 0f, 0.3f, 1.8f, 0.6f, 0.34f, -3.1f));
+        check(rms(spMono, 0, skip) < 1e-4 && rms(spMono, 1, skip) < 1e-4, "spatial mono mein rest (side-only mono mein silent)");
+
         // moving a slider never clicks: the change glides across a block
         ByteFxCore core = new ByteFxCore(rate);
         float[] dc = new float[1024]; java.util.Arrays.fill(dc, 0.8f);

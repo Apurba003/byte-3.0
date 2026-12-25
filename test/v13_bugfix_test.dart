@@ -12,7 +12,7 @@ import 'package:byte/ui/screens/integrations_pages.dart';
 import 'package:byte/ui/shell.dart';
 import 'package:byte/ui/theme.dart';
 import 'package:byte/ui/widgets.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:byte/ui/motion.dart' show BytePageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,7 +116,7 @@ void main() {
     test('pages slide in (no fade-through that showed two pages at once)', () {
       for (final b in [Brightness.light, Brightness.dark]) {
         final t = ByteTheme.build(b);
-        expect(t.pageTransitionsTheme.builders[TargetPlatform.android], isA<CupertinoPageTransitionsBuilder>());
+        expect(t.pageTransitionsTheme.builders[TargetPlatform.android], isA<BytePageTransitionsBuilder>());
       }
       expect(ByteTheme.player(ByteTheme.build(Brightness.light)).bottomSheetTheme.backgroundColor, const Color(0xFF1C1C1E));
     });

@@ -208,8 +208,8 @@ void main() {
     test('a guest is told what his device skips of the host\'s sound', () {
       final host = {...mySound(), 'semis': -2.0, 'xfOn': true};
       expect(SoundCaps.android.skippedIn(host), isEmpty);
-      expect(SoundCaps.ios.skippedIn(host), ['reverb', 'loudness', 'crossfeed', 'pitch']);
-      expect(SoundCaps.web.skippedIn(host), ['reverb', 'crossfeed', 'balance', 'pitch']);
+      expect(SoundCaps.ios.skippedIn(host), ['reverb', 'loudness', 'crossfeed', 'spatial audio', 'pitch']); // 4.0 spatial default Wide
+      expect(SoundCaps.web.skippedIn(host), ['reverb', 'balance', 'pitch']); // 4.0 web crossfeed graph mein asal hai
       expect(SoundCaps.desktop.skippedIn(host), isEmpty);
     });
 
@@ -218,12 +218,13 @@ void main() {
       final g = mpvFilterGraph(lab);
       expect(g, contains('lowshelf=f='));
       expect(g, contains('equalizer=f='));
-      expect(g, contains('pan=stereo|c0=1.00*c0|c1=0.70*c1'));
+      expect(g, contains('pan=stereo|c0=0.99*c0+-0.14*c1|c1=-0.10*c0+0.69*c1')); // 4.0 spatial Wide matrix + balance
+      expect(g, contains('adelay=delays=0|4S')); // Haas
       expect(g, contains('acompressor='));
       expect(g, contains('alimiter=limit=0.71')); // 3.0.3 -3 dB ceiling
       expect(g, contains('aecho='));
       expect(mpvAf(lab, tempo: 'scaletempo:scale=1.00000000'), startsWith('scaletempo:scale=1.00000000,lavfi=['));
-      expect(mpvFilterGraph(AudioLab()..openForTest({'ldOn': false})), '', reason: 'untouched sound = no filters');
+      expect(mpvFilterGraph(AudioLab()..openForTest({'ldOn': false, 'spMode': 0})), '', reason: 'untouched sound = no filters');
       final mono = AudioLab()..openForTest({'mono': true, 'ldOn': false});
       expect(mpvFilterGraph(mono), 'aformat=channel_layouts=stereo,pan=stereo|c0=0.50*c0+0.50*c1|c1=0.50*c0+0.50*c1');
     });

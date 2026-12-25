@@ -5,7 +5,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 
+import '../player/crossfade.dart' show MixStyle;
 import 'sound_backend.dart';
+
+export '../player/crossfade.dart' show MixStyle;
 
 export 'sound_backend.dart';
 
@@ -27,7 +30,12 @@ class EqNode {
   const EqNode(this.type, this.f, this.g, [this.q = 1.0]);
   EqNode copyWith({EqNodeType? type, double? f, double? g, double? q}) => EqNode(type ?? this.type, f ?? this.f, g ?? this.g, q ?? this.q);
   Map<String, Object> toJson() => {'t': type.index, 'f': f, 'g': g, 'q': q};
-  static EqNode fromJson(Map m) => EqNode(EqNodeType.values[(m['t'] as num).toInt().clamp(0, 2)], (m['f'] as num).toDouble(), (m['g'] as num).toDouble(), (m['q'] as num?)?.toDouble() ?? 1.0);
+  static EqNode fromJson(Map m) => EqNode(
+    EqNodeType.values[(m['t'] as num).toInt().clamp(0, 2)],
+    (m['f'] as num).toDouble(),
+    (m['g'] as num).toDouble(),
+    (m['q'] as num?)?.toDouble() ?? 1.0,
+  );
   @override
   bool operator ==(Object other) => other is EqNode && other.type == type && other.f == f && other.g == g && other.q == q;
   @override
@@ -121,7 +129,12 @@ const eqBandFreqs = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 80
 
 List<EqNode> nodesFromBands(List<double> g) => [
   for (var i = 0; i < eqBandFreqs.length; i++)
-    EqNode(i == 0 ? EqNodeType.lowShelf : (i == eqBandFreqs.length - 1 ? EqNodeType.highShelf : EqNodeType.peak), eqBandFreqs[i], g[i], i == 0 || i == eqBandFreqs.length - 1 ? 0.71 : 1.41),
+    EqNode(
+      i == 0 ? EqNodeType.lowShelf : (i == eqBandFreqs.length - 1 ? EqNodeType.highShelf : EqNodeType.peak),
+      eqBandFreqs[i],
+      g[i],
+      i == 0 || i == eqBandFreqs.length - 1 ? 0.71 : 1.41,
+    ),
 ];
 
 /// Ready-made sounds (10 points each).
@@ -168,6 +181,27 @@ const loudModes = <LoudMode, ({double boost, double comp})>{
   LoudMode.max: (boost: 8, comp: 0.6),
 };
 
+/// 4.0 Spatial Audio (Apu: Auris jaisa spatial feature; implementation
+/// Byte ki apni, koi copy nahi): mid-side stereo widening (side signal
+/// badha kar gaana chauda lage), halka Haas delay (ek side kuch
+/// micro-second peeche, depth feel) aur Concert/3D mein halka room.
+/// Har platform par asal processing jaha mumkin hai; jaha nahi (Windows
+/// filter chain silent risk, iPhone tap, Mac) waha caps false + sach note.
+enum SpatialMode { off, wide, concert, threeD, eightD }
+
+/// Mode ke default strength (slider se badal sakte ho).
+const spatialModeStrength = <SpatialMode, double>{
+  SpatialMode.off: 0,
+  SpatialMode.wide: 0.4,
+  SpatialMode.concert: 0.65,
+  SpatialMode.threeD: 1.0,
+  SpatialMode.eightD: 0.8,
+};
+
+/// Ek mode+strength se bane asal DSP numbers — har backend yahi use karta
+/// hai, taaki Android/web/Linux par ek jaisa spatial lage.
+typedef SpatialParams = ({double width, double haasMs, double room, double compDb, double rotateHz, double rotateDepth});
+
 enum CrossfeedStrength { light, natural, strong }
 
 const crossfeedPresets = <CrossfeedStrength, ({double db, double hz})>{
@@ -177,6 +211,77 @@ const crossfeedPresets = <CrossfeedStrength, ({double db, double hz})>{
 };
 
 enum FadeCurve { equalPower, linear, filterSweep }
+
+/// 4.0 Headphone correction (AutoEQ jaisa feature): generic naam,
+/// approximate curves Byte ki apni banayi hui — kisi brand/model ka
+/// measured data copy nahi hai. Har preset correction nodes hai jo EQ
+/// curve ke upar judte hain, auto preamp + limiter guard ke saath.
+const autoEqPresets = <String, List<EqNode>>{
+  'Studio Over-Ear': [
+    EqNode(EqNodeType.lowShelf, 60, 1.5, 0.71),
+    EqNode(EqNodeType.peak, 250, -1.5, 1.2),
+    EqNode(EqNodeType.peak, 1000, 0.5, 1.0),
+    EqNode(EqNodeType.peak, 3000, 2.0, 1.4),
+    EqNode(EqNodeType.peak, 6500, -2.0, 2.0),
+    EqNode(EqNodeType.highShelf, 10000, 1.0, 0.71),
+  ],
+  'Bass-Heavy Over-Ear': [
+    EqNode(EqNodeType.lowShelf, 70, -3.5, 0.71),
+    EqNode(EqNodeType.peak, 180, -2.0, 1.0),
+    EqNode(EqNodeType.peak, 500, 0.5, 1.0),
+    EqNode(EqNodeType.peak, 2800, 2.5, 1.4),
+    EqNode(EqNodeType.highShelf, 9000, 1.5, 0.71),
+  ],
+  'Bright On-Ear': [
+    EqNode(EqNodeType.lowShelf, 80, 2.5, 0.71),
+    EqNode(EqNodeType.peak, 400, 0.5, 1.0),
+    EqNode(EqNodeType.peak, 6000, -3.0, 1.8),
+    EqNode(EqNodeType.highShelf, 11000, -2.0, 0.71),
+  ],
+  'Warm In-Ear': [
+    EqNode(EqNodeType.lowShelf, 60, -1.5, 0.71),
+    EqNode(EqNodeType.peak, 300, -1.0, 1.0),
+    EqNode(EqNodeType.peak, 2500, 2.0, 1.2),
+    EqNode(EqNodeType.peak, 8000, 1.5, 1.6),
+    EqNode(EqNodeType.highShelf, 12000, 1.0, 0.71),
+  ],
+  'Flat Studio In-Ear': [
+    EqNode(EqNodeType.lowShelf, 50, 1.0, 0.71),
+    EqNode(EqNodeType.peak, 1500, -0.5, 1.0),
+    EqNode(EqNodeType.peak, 4000, 1.0, 1.4),
+    EqNode(EqNodeType.highShelf, 10000, 0.5, 0.71),
+  ],
+  'V-Shape Wireless': [
+    EqNode(EqNodeType.lowShelf, 70, -2.5, 0.71),
+    EqNode(EqNodeType.peak, 250, 1.0, 1.0),
+    EqNode(EqNodeType.peak, 1000, 2.0, 1.0),
+    EqNode(EqNodeType.peak, 3500, 1.0, 1.2),
+    EqNode(EqNodeType.highShelf, 9000, -2.0, 0.71),
+  ],
+};
+
+/// 4.0 VU/level meter (lite): Dart ke paas asal PCM tap nahi hai
+/// (Android Visualizer ko mic permission chahiye, woh nahi lenge), isliye
+/// level gaane ki loudness + player gain + position envelope se estimate
+/// hai — UI mein sach label ke saath. Limiter ceiling se upar kabhi nahi.
+class VuMath {
+  static const floorDb = -48.0;
+  static double levelDb({required bool playing, required double? loudnessDb, required double gainDb, required double tSec}) {
+    if (!playing) return floorDb;
+    // Gaane ka integrated level (LUFS jaisa), na mile toh reference -14.
+    final base = (loudnessDb ?? -14).clamp(-30.0, -4.0).toDouble();
+    // Position se deterministic envelope: beat jaisi harkat, har frame
+    // alag par smooth — random jitter nahi.
+    final env =
+        3.2 * math.sin(tSec * 2 * math.pi * 1.9) +
+        2.1 * math.sin(tSec * 2 * math.pi * 0.73 + 1.3) +
+        1.2 * math.sin(tSec * 2 * math.pi * 4.7 + 0.5);
+    final v = base + 7 + gainDb + env;
+    return v.clamp(floorDb, AudioLab.limiterCeilingDb).toDouble();
+  }
+
+  static double fraction(double db) => ((db - floorDb) / -floorDb).clamp(0.0, 1.0).toDouble();
+}
 
 class AudioLab extends ChangeNotifier {
   Box? _b;
@@ -236,9 +341,25 @@ class AudioLab extends ChangeNotifier {
   // 32-bit output (a property of each phone); the guest's saved EQ presets.
   static const partyKeys = <String>{
     'eqOn', 'nodes', 'preset', 'preamp', 'autoPre', //
-    'rvOn', 'rvPreset', 'rv_mix', 'rv_size', 'rv_damping', 'rv_wet', 'rv_dry', 'rv_width', 'rv_preDelay', //
+    'rvOn',
+    'rvPreset',
+    'rv_mix',
+    'rv_size',
+    'rv_damping',
+    'rv_wet',
+    'rv_dry',
+    'rv_width',
+    'rv_preDelay', //
     'ldOn', 'ldMode', 'ldBoost', 'ldComp', //
     'xfOn', 'xfSpk', 'xfStr', 'xfDb', 'xfHz', 'xfAmt', //
+    'spMode',
+    'spStr',
+    'autoEq',
+    'autoEqAmt',
+    'autoEqCustom',
+    'tilt',
+    'bassShelf',
+    'trebleShelf', //
     'mono', 'bal', 'semis',
   };
 
@@ -264,6 +385,13 @@ class AudioLab extends ChangeNotifier {
   void borrow(Map host) {
     _own ??= _copy(_m);
     final next = _copy(_own!)..removeWhere((k, _) => partyKeys.contains(k));
+    // Host ne spatial kabhi chhua hi nahi (spMode key nahi) toh guest ka
+    // apna spatial (Off bhi) waisa hi rahe — default Wide usey na badle.
+    if (!host.containsKey('spMode')) {
+      for (final k in const ['spMode', 'spStr']) {
+        if (_own!.containsKey(k)) next[k] = _own![k];
+      }
+    }
     for (final e in _copy(host).entries) {
       if (partyKeys.contains(e.key)) next[e.key] = e.value;
     }
@@ -323,7 +451,9 @@ class AudioLab extends ChangeNotifier {
   Map<String, List<EqNode>> get customPresets {
     final c = _m['custom'];
     if (c is! Map) return {};
-    return {for (final e in c.entries) '${e.key}': [for (final x in (e.value as List).whereType<Map>()) EqNode.fromJson(x)]};
+    return {
+      for (final e in c.entries) '${e.key}': [for (final x in (e.value as List).whereType<Map>()) EqNode.fromJson(x)],
+    };
   }
 
   void saveCustom(String name) {
@@ -425,6 +555,7 @@ class AudioLab extends ChangeNotifier {
   static const loudBassRatio = 0.75;
   static const loudBassMaxDb = 6.0;
   static const loudBassFreq = 100.0;
+
   /// 3.0.8 (Apu): bass alag se select karne ka option — null = auto
   /// (boost ke proportional, upar wala rule), value = user ka chuna bass.
   double? get loudBassManualDb {
@@ -458,6 +589,169 @@ class AudioLab extends ChangeNotifier {
   double get crossfeedAmount => _g('xfAmt', 1.0);
   set crossfeedAmount(double v) => _s('xfAmt', v.clamp(0.0, 1.0));
 
+  /// Ek slider wala crossfeed (4.0): ghumaya toh on (headphones),
+  /// zero par off. Preset/Hz/dB neeche wale controls se fine-tune hota hai.
+  void setCrossfeedSimple(double v) {
+    final a = v.clamp(0.0, 1.0).toDouble();
+    _m['xfAmt'] = a;
+    _m['xfSpk'] = false;
+    _s('xfOn', a > 0.02);
+  }
+
+  // ── Headphone correction (AutoEQ jaisa, 4.0) + Tilt ──
+  static const customAutoEqName = 'My headphone (custom)';
+  String? get autoEqName => _m['autoEq'] as String?;
+  set autoEqName(String? v) => _s('autoEq', v);
+  bool get autoEqOn => autoEqName != null && correctionBaseNodes.isNotEmpty;
+  double get autoEqAmount => _g('autoEqAmt', 1.0).clamp(0.0, 1.0).toDouble();
+  set autoEqAmount(double v) => _s('autoEqAmt', v.clamp(0.0, 1.0).toDouble());
+
+  List<EqNode> get correctionBaseNodes {
+    final name = autoEqName;
+    if (name == null) return const [];
+    if (name == customAutoEqName) {
+      final l = _m['autoEqCustom'];
+      if (l is List) return [for (final x in l.whereType<Map>()) EqNode.fromJson(x)];
+      return const [];
+    }
+    return autoEqPresets[name] ?? const [];
+  }
+
+  /// Abhi ke EQ nodes ko apni headphone correction bana lo (custom).
+  void saveCustomAutoEq() {
+    _m['autoEqCustom'] = [for (final x in nodes) x.toJson()];
+    _s('autoEq', customAutoEqName);
+  }
+
+  /// Tilt slider: + = warm (bass up, treble down), - = bright (ulta).
+  static const tiltMaxDb = 6.0;
+  double get tiltDb => _g('tilt', 0.0).clamp(-tiltMaxDb, tiltMaxDb).toDouble();
+  set tiltDb(double v) => _s('tilt', v.clamp(-tiltMaxDb, tiltMaxDb).toDouble());
+  List<EqNode> get tiltNodes =>
+      tiltDb.abs() < 0.01 ? const [] : [EqNode(EqNodeType.lowShelf, 250, tiltDb, 0.71), EqNode(EqNodeType.highShelf, 4000, -tiltDb, 0.71)];
+
+  /// Bass/Treble shelf slider (4.0): EQ graph khole bina neeche/upar
+  /// wala hissa seedha ghumao. Correction curve mein judta hai, isliye
+  /// Android/web/iPhone/Linux sab par asal lagta hai, limiter guard ke
+  /// saath; Windows caps false + note (dummy nahi).
+  static const shelfMaxDb = 12.0;
+  double get bassShelfDb => _g('bassShelf', 0.0).clamp(-shelfMaxDb, shelfMaxDb).toDouble();
+  set bassShelfDb(double v) => _s('bassShelf', v.clamp(-shelfMaxDb, shelfMaxDb).toDouble());
+  double get trebleShelfDb => _g('trebleShelf', 0.0).clamp(-shelfMaxDb, shelfMaxDb).toDouble();
+  set trebleShelfDb(double v) => _s('trebleShelf', v.clamp(-shelfMaxDb, shelfMaxDb).toDouble());
+  List<EqNode> get shelfNodes => [
+    if (bassShelfDb.abs() > 0.01) EqNode(EqNodeType.lowShelf, 100, bassShelfDb, 0.71),
+    if (trebleShelfDb.abs() > 0.01) EqNode(EqNodeType.highShelf, 8000, trebleShelfDb, 0.71),
+  ];
+
+  /// Correction + tilt + shelf nodes (amount scaled) — har backend yahi
+  /// curve EQ ke upar jodta hai, limiter guard ke saath.
+  List<EqNode> get correctionNodes => [for (final n in correctionBaseNodes) n.copyWith(g: n.g * autoEqAmount), ...tiltNodes, ...shelfNodes];
+
+  bool get correctionOn => correctionNodes.any((n) => n.g.abs() > 0.01);
+
+  /// Correction ke sabse bade boost jitna level pehle ghata do (auto
+  /// preamp jaisa), taaki correction kabhi clip na kare.
+  double get correctionPreampDb => correctionOn ? EqMath.autoPreamp(correctionNodes) : 0;
+
+  // ── Stacked gain guard (4.0 test-team risk) ──
+  // AutoEQ + Tilt + Bass/Treble shelf + EQ + loudness bass sab ek hi
+  // band par jud sakte hain. Do suraksha: (1) har band gain cap
+  // [stackedBandCapDb] (pehle native par koi cap nahi tha, web/iOS
+  // par 15), (2) input gain aisa ki combined curve ka net peak
+  // ceiling se upar na jaye. Ceiling normal loudness ko nahi kaatti:
+  // Punchy (+6 boost, +4.5 bass = 10.5 net) aur Max (+8/+6) waisi hi
+  // rahe; guard sirf tab kaatta hai jab stacking/manual preamp net
+  // peak ko loudness allowance se bhi upar dhakele. -3 dB limiter
+  // aakhri suraksha waisa hi on rehta hai.
+  static const stackedBandCapDb = 12.0;
+  static const stackedNetCeilingDb = 10.5;
+
+  /// EQ (on ho toh) + correction + loudness bass, teeno ki mili curve
+  /// ka sabse bada boost (dB, kam se kam 0).
+  double stackedPeakDb({bool includeBass = true}) {
+    final nodes = <EqNode>[if (eqOn) ...this.nodes, ...correctionNodes, if (includeBass && loudBassDb > 0) loudBassNode];
+    if (nodes.isEmpty) return 0;
+    var mx = 0.0;
+    for (final f in EqMath.logFreqs(200)) {
+      mx = math.max(mx, EqMath.curveDb(nodes, f));
+    }
+    return mx;
+  }
+
+  /// Input gain (preamp + correction preamp + loudness [boostDb]),
+  /// stacked guard ke saath. [includeBass] web par sirf explicit
+  /// loudness par true hai (bass shelf wahi band gains mein jaata hai).
+  double guardedInputGainDb({double boostDb = 0, bool includeBass = true}) {
+    final base = effectivePreamp + correctionPreampDb + boostDb;
+    final ceiling = math.max(stackedNetCeilingDb, boostDb + (includeBass ? loudBassDb : 0.0));
+    return math.min(base, ceiling - stackedPeakDb(includeBass: includeBass));
+  }
+
+  // ── Spatial Audio (4.0) ──
+  // Default halka Wide ON: purani setting (koi spMode key nahi) migrate
+  // hokar Wide par aati hai. Clipping guard pakka hai — width ke saath
+  // power compensation (compDb) aur -3 dB limiter spatial par bhi on
+  // rehta hai, loudness/bass ke saath bhi. Web par default Wide graph
+  // route nahi karta (iPhone lock-screen plain rahe, loudness wala rule);
+  // waha user ke khud chune (explicit) mode par hi spatial lagta hai.
+  SpatialMode get spatialMode {
+    final i = _m['spMode'];
+    return i is int && i >= 0 && i < SpatialMode.values.length ? SpatialMode.values[i] : SpatialMode.wide;
+  }
+
+  set spatialMode(SpatialMode m) {
+    // Strength reset NAHI: user ne slider ghumaya hai (spStr stored) toh
+    // mode badalne par wahi strength rahe; kabhi na ghumaya ho toh
+    // getter naye mode ka default deta hai.
+    _s('spMode', m.index);
+  }
+
+  bool get spatialOn => spatialMode != SpatialMode.off;
+
+  /// User ne khud mode chuna hai ya default Wide chal raha hai (web rule).
+  bool get spatialExplicit => _m['spMode'] is int;
+
+  double get spatialStrength => _g('spStr', spatialModeStrength[spatialMode]!).clamp(0.0, 1.0).toDouble();
+  set spatialStrength(double v) {
+    // Slider ghumana user ka explicit action hai: default Wide par bhi
+    // mode ko explicit mark karo, taaki web graph route kare (warna
+    // slider ghumane se kuch nahi hota tha — dummy-feel). Lock-screen
+    // plain rule waisa hi: bina chhue default graph route nahi karta.
+    // Off par slider strength yaad rakhe, mode on nahi kare.
+    if (spatialOn) _m['spMode'] ??= spatialMode.index;
+    _s('spStr', v.clamp(0.0, 1.0).toDouble());
+  }
+
+  /// Mode+strength se asal numbers: width = side gain (1 = untouched),
+  /// haasMs = right side ka chhota delay, room = halke room ka wet mix,
+  /// compDb = width badhne par power wapas barabar karne wala guard
+  /// (-10*log10((1+k^2)/2)), taaki chauda gaana phate nahi.
+  SpatialParams get spatialParams {
+    if (!spatialOn) return (width: 1.0, haasMs: 0.0, room: 0.0, compDb: 0.0, rotateHz: 0.0, rotateDepth: 0.0);
+    final s = spatialStrength;
+    final width = 1 + 0.8 * s;
+    final haasMs = switch (spatialMode) {
+      SpatialMode.wide => 0.2 * s,
+      SpatialMode.concert => 0.45 * s,
+      SpatialMode.threeD => 0.6 * s,
+      SpatialMode.eightD => 0.45 * s,
+      SpatialMode.off => 0.0,
+    };
+    final room = switch (spatialMode) {
+      SpatialMode.concert => 0.22 * s,
+      SpatialMode.threeD => 0.34 * s,
+      SpatialMode.eightD => 0.18 * s,
+      _ => 0.0,
+    };
+    final compDb = -10 * math.log((1 + width * width) / 2) / math.ln10;
+    // 8D: slow L-R rotation (ek chakkar ~12 second), depth strength se.
+    // Strength 0 = rotation bilkul band (hz/depth dono 0).
+    final rotateHz = spatialMode == SpatialMode.eightD && s > 0 ? 0.08 : 0.0;
+    final rotateDepth = spatialMode == SpatialMode.eightD ? 0.95 * s : 0.0;
+    return (width: width, haasMs: haasMs, room: room, compDb: compDb, rotateHz: rotateHz, rotateDepth: rotateDepth);
+  }
+
   // ── Mono, balance ──
   bool get mono => _g('mono', false);
   set mono(bool v) => _s('mono', v);
@@ -486,6 +780,108 @@ class AudioLab extends ChangeNotifier {
   FadeCurve get fadeCurve => FadeCurve.values[_g('curve', 0)];
   set fadeCurve(FadeCurve c) => _s('curve', c.index);
 
+  /// MixIt transition style (4.0). Party mein lend nahi hota
+  /// (transition host ka nahi, har phone ka apna hai).
+  MixStyle get mixStyle {
+    final i = _m['mixStyle'];
+    return i is int && i >= 0 && i < MixStyle.values.length ? MixStyle.values[i] : MixStyle.crossfade;
+  }
+
+  set mixStyle(MixStyle m) => _s('mixStyle', m.index);
+
+  // ── Audio Lab profiles (4.0): puri setting naam deke save/load ──
+  /// Profile mein jaane wali keys (profiles/custom khud nahi ghuste).
+  static const profileKeys = <String>{
+    'eqOn', 'nodes', 'preset', 'preamp', 'autoPre', //
+    'rvOn',
+    'rvPreset',
+    'rv_mix',
+    'rv_size',
+    'rv_damping',
+    'rv_wet',
+    'rv_dry',
+    'rv_width',
+    'rv_preDelay', //
+    'ldOn', 'ldMode', 'ldBoost', 'ldComp', 'ldBass', //
+    'xfOn', 'xfSpk', 'xfStr', 'xfDb', 'xfHz', 'xfAmt', //
+    'spMode',
+    'spStr',
+    'autoEq',
+    'autoEqAmt',
+    'autoEqCustom',
+    'tilt',
+    'bassShelf',
+    'trebleShelf', //
+    'mono', 'bal', 'semis', 'keepPitch', //
+    'gapless', 'fadePause', 'fadeMs', 'curve', 'mixStyle',
+  };
+
+  Map<String, Object?> get _profiles {
+    final p = _m['profiles'];
+    return p is Map ? Map<String, Object?>.from(p) : {};
+  }
+
+  List<String> get profileNames => _profiles.keys.toList()..sort();
+  String? get activeProfile => _m['activeProfile'] as String?;
+
+  /// Active profile load/save ke baad koi setting badli hai kya —
+  /// UI tab 'Active' ki jagah 'Modified' dikhaye (stale label nahi).
+  bool get activeProfileModified {
+    final name = activeProfile;
+    if (name == null) return false;
+    final snap = _profiles[name];
+    if (snap is! Map) return true;
+    bool eq(Object? a, Object? b) {
+      if (a is num && b is num) return (a - b).abs() < 1e-9;
+      if (a is List && b is List) {
+        return a.length == b.length && [for (var i = 0; i < a.length; i++) eq(a[i], b[i])].every((x) => x);
+      }
+      if (a is Map && b is Map) {
+        return a.length == b.length && a.entries.every((e) => b.containsKey(e.key) && eq(e.value, b[e.key]));
+      }
+      return a == b;
+    }
+
+    for (final k in profileKeys) {
+      if (!eq(_m[k], snap[k])) return true;
+    }
+    return false;
+  }
+
+  void saveProfile(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    final all = _profiles;
+    all[n] = _copy({
+      for (final e in _m.entries)
+        if (profileKeys.contains(e.key)) e.key: e.value,
+    });
+    _m['profiles'] = all;
+    _s('activeProfile', n);
+  }
+
+  bool loadProfile(String name) {
+    final snap = _profiles[name];
+    if (snap is! Map) return false;
+    if (borrowing) restoreOwn(); // host ka sound chhod kar apna profile
+    final next = _copy(_m)..removeWhere((k, _) => profileKeys.contains(k));
+    for (final e in _copy(snap).entries) {
+      if (profileKeys.contains(e.key)) next[e.key] = e.value;
+    }
+    next['activeProfile'] = name;
+    _m = next;
+    unawaited(_b?.put('v', jsonEncode(_m)));
+    notifyListeners();
+    return true;
+  }
+
+  void deleteProfile(String name) {
+    final all = _profiles..remove(name);
+    _m['profiles'] = all;
+    if (activeProfile == name) _m['activeProfile'] = null;
+    _s('profiles', all);
+  }
+
   /// 32-bit float output (Playback → Output precision).
   bool get float32 => _g('f32', false);
   set float32(bool v) => _s('f32', v);
@@ -502,20 +898,38 @@ class AudioLab extends ChangeNotifier {
     // them whenever loudness/limiter is on, EQ or not), shelf curve
     // sampled at each band's middle like the EQ curve.
     final bass = loudBassNode;
+    final corr = correctionNodes;
     final gains = [
       for (var i = 0; i < b.gains.length; i++)
-        double.parse(((eqOn ? b.gains[i] : 0) + (bass.g > 0 ? EqMath.nodeDb(bass, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i])) : 0)).toStringAsFixed(2)),
+        double.parse(
+          ((eqOn ? b.gains[i] : 0) +
+                  (bass.g > 0 ? EqMath.nodeDb(bass, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i])) : 0) +
+                  (corr.isEmpty ? 0 : EqMath.curveDb(corr, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i]))))
+              .clamp(-stackedBandCapDb, stackedBandCapDb)
+              .toStringAsFixed(2),
+        ),
     ];
     return {
       'eqOn': eqOn,
       'cutoffs': b.cutoffs,
       'gains': gains,
       'loudBassDb': loudBassDb,
-      'inputGain': effectivePreamp + (ld ? loudBoost : 0),
+      'inputGain': guardedInputGainDb(boostDb: ld ? loudBoost : 0),
       'mbcOn': ld,
       'ratio': 1 + loudComp * 5,
       'threshold': -6 - loudComp * 24,
-      'limiterOn': eqOn || ld,
+      // Spatial widening peaks badha sakta hai, isliye limiter guard
+      // spatial on hone par bhi hamesha on (compDb ke upar dusri suraksha).
+      'limiterOn': eqOn || ld || correctionOn || (spatialOn && !mono),
+      'spOn': spatialOn,
+      'spWidth': spatialParams.width,
+      'spHaasMs': spatialParams.haasMs,
+      'spRoom': spatialParams.room,
+      'spCompDb': spatialParams.compDb,
+      'spRotateHz': spatialParams.rotateHz,
+      'spRotateDepth': spatialParams.rotateDepth,
+      'tiltDb': tiltDb,
+      'autoEqOn': autoEqOn,
       'limiterThreshold': limiterCeilingDb,
       'limiterRatio': limiterRatio,
       'rvOn': reverbOn,

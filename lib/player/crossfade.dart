@@ -50,3 +50,50 @@ double normalisationGain(double? loudnessDb) {
   final db = loudnessDb ?? 0;
   return pow(10, (-db) / 20).toDouble().clamp(0.18, 1.0);
 }
+
+/// 4.0 MixIt transition styles (Byte © 2026 Apurba Laskar; feature feel
+/// Mochy jaisa, math apni): outgoing/incoming volume, low-cut aur speed
+/// har style ke liye. byte_handler ka fade tick yahi use karta hai, isliye
+/// manual crossfade aur Automix dono par style asal mein sunai deta hai.
+enum MixStyle { crossfade, lowPass, echoTail, tapeStop, stutterGate, loFi }
+
+class MixStyleMath {
+  /// (outgoing, incoming) volume 0..1 par [t] 0..1.
+  static (double, double) volumes(MixStyle style, double t) {
+    final x = t.clamp(0.0, 1.0).toDouble();
+    final (o, i) = CrossfadePlan.volumes(x);
+    return switch (style) {
+      MixStyle.crossfade || MixStyle.lowPass || MixStyle.tapeStop || MixStyle.loFi => (o, i),
+      // Echo tail: outgoing teen ghate hue echo bumps mein khatam ho,
+      // incoming normal crossfade se aaye.
+      MixStyle.echoTail => ((1 - x) * (0.72 + 0.28 * cos(x * pi * 6)) * (1 - x * x * 0.35), i),
+      // Stutter gate: outgoing beat par kat-kat ke band ho (8 gate),
+      // aakhri gate ke baad saaf khatam.
+      MixStyle.stutterGate => ((x >= 0.92 || (x * 8) % 1 > 0.55) ? 0.0 : o, i),
+    };
+  }
+
+  /// (outgoing, incoming) low-cut amount 0..1 (deck EQ se muffle).
+  /// Sirf low-pass style mein; baaki mein bass swap apna kaam kare.
+  static (double, double) lowCut(MixStyle style, double t) {
+    final x = t.clamp(0.0, 1.0).toDouble();
+    return switch (style) {
+      MixStyle.lowPass => (x, 1 - x),
+      // Lo-fi: purana gaana tez muffle (radio jaisa), naya saaf khule.
+      MixStyle.loFi => (0.9 * x, 0.9 * (1 - x)),
+      _ => (0.0, 0.0),
+    };
+  }
+
+  /// Outgoing speed factor: tape stop mein gaana rukne jaisa girta hai
+  /// (speed ke saath pitch bhi, handler dono lagata hai).
+  static double outSpeed(MixStyle style, double t) {
+    final x = t.clamp(0.0, 1.0).toDouble();
+    return switch (style) {
+      MixStyle.tapeStop => max(0.25, 1 - 0.75 * x * x),
+      // Lo-fi: halki speed/pitch girawat, tape-stop jitni tez nahi.
+      MixStyle.loFi => 1 - 0.08 * x,
+      _ => 1.0,
+    };
+  }
+}

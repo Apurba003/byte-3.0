@@ -11,6 +11,7 @@ import '../services.dart';
 import 'screens/login_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sync_screen.dart' show SyncScreen, SyncStart;
+import 'cards/profile_id_card.dart';
 import 'glass.dart';
 import 'nav.dart';
 import 'style.dart';
@@ -298,6 +299,15 @@ class _Switcher extends StatelessWidget {
                         title: 'Profile photo',
                         sub: Services.i.settings.profilePhoto == null ? 'Apni photo lagao' : 'Photo lagi hai · badlo ya hatao',
                         onTap: () => _profilePhotoSheet(context),
+                      ),
+                      // 4.0 (Apu): Profile ID card — stats wala card, share/save image.
+                      _row(
+                        context,
+                        key: const ValueKey('acct-id-card'),
+                        icon: Icons.badge_outlined,
+                        title: 'My Byte ID card',
+                        sub: 'Listening stats wala card · share ya save karo',
+                        onTap: () => showProfileIdCard(context),
                       ),
                       _row(context, icon: Icons.settings_outlined, title: 'Settings', onTap: () => go(const SettingsScreen())),
                     ],

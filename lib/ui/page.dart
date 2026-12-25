@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'motion.dart';
 
 import 'account_ui.dart';
 import 'style.dart';
@@ -67,7 +68,7 @@ class _TabPageState extends State<TabPage> {
               child: AnimatedOpacity(
                 key: const ValueKey('tab-glass-bar'),
                 opacity: scrolled ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
+                duration: ByteMotion.dur(context, const Duration(milliseconds: 200)),
                 child: GlassBox(radius: BorderRadius.zero, shadow: false, fadeBottom: true, child: SizedBox(height: top + 60, width: double.infinity)),
               ),
             ),
@@ -206,7 +207,7 @@ class _SubPageState extends State<SubPage> {
             child: IgnorePointer(
               child: AnimatedOpacity(
                 opacity: collapsed ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
+                duration: ByteMotion.dur(context, const Duration(milliseconds: 200)),
                 child: () {
                   final bar = SizedBox(
                     height: top + 60,

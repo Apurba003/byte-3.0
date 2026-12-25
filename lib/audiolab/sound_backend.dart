@@ -26,7 +26,7 @@ import 'web_eq_bridge.dart';
 /// Which Audio Lab controls this device's player really applies.
 @immutable
 class SoundCaps {
-  final bool eq, preamp, reverb, loudness, crossfeed, mono, balance, pitch, keepPitch, surround;
+  final bool eq, preamp, reverb, loudness, crossfeed, mono, balance, pitch, keepPitch, surround, spatial;
 
   /// "on this phone", "in the browser", … (for "Not available …").
   final String place;
@@ -41,21 +41,59 @@ class SoundCaps {
     this.pitch = false,
     this.keepPitch = false,
     this.surround = false,
+    this.spatial = false,
     this.place = 'on this device',
   });
 
-  static const android = SoundCaps(eq: true, preamp: true, reverb: true, loudness: true, crossfeed: true, mono: true, balance: true, pitch: true, keepPitch: true, surround: true, place: 'on this phone');
+  static const android = SoundCaps(
+    eq: true,
+    preamp: true,
+    reverb: true,
+    loudness: true,
+    crossfeed: true,
+    mono: true,
+    balance: true,
+    pitch: true,
+    keepPitch: true,
+    surround: true,
+    spatial: true,
+    place: 'on this phone',
+  );
   static const ios = SoundCaps(eq: true, mono: true, balance: true, place: 'on iPhone');
-  static const web = SoundCaps(eq: true, preamp: true, loudness: true, place: 'in the browser');
+  static const web = SoundCaps(eq: true, preamp: true, loudness: true, crossfeed: true, spatial: true, place: 'in the browser');
   static const mac = SoundCaps(place: 'on this Mac');
 
   /// Windows / Linux with the desktop player's audio filters.
-  static const desktop = SoundCaps(eq: true, preamp: true, reverb: true, loudness: true, crossfeed: true, mono: true, balance: true, pitch: true, keepPitch: true, place: 'on this computer');
+  static const desktop = SoundCaps(
+    eq: true,
+    preamp: true,
+    reverb: true,
+    loudness: true,
+    crossfeed: true,
+    mono: true,
+    balance: true,
+    pitch: true,
+    keepPitch: true,
+    spatial: true,
+    place: 'on this computer',
+  );
 
   /// A computer whose player has no sound hook.
   static const desktopPlain = SoundCaps(place: 'on this computer');
 
-  SoundCaps copyWith({bool? eq, bool? preamp, bool? reverb, bool? loudness, bool? crossfeed, bool? mono, bool? balance, bool? pitch, bool? keepPitch, bool? surround}) => SoundCaps(
+  SoundCaps copyWith({
+    bool? eq,
+    bool? preamp,
+    bool? reverb,
+    bool? loudness,
+    bool? crossfeed,
+    bool? mono,
+    bool? balance,
+    bool? pitch,
+    bool? keepPitch,
+    bool? surround,
+    bool? spatial,
+  }) => SoundCaps(
     eq: eq ?? this.eq,
     preamp: preamp ?? this.preamp,
     reverb: reverb ?? this.reverb,
@@ -66,6 +104,7 @@ class SoundCaps {
     pitch: pitch ?? this.pitch,
     keepPitch: keepPitch ?? this.keepPitch,
     surround: surround ?? this.surround,
+    spatial: spatial ?? this.spatial,
     place: place,
   );
 
@@ -79,10 +118,17 @@ class SoundCaps {
     final semis = (sound['semis'] as num?)?.toDouble() ?? 0;
     final bal = (sound['bal'] as num?)?.toDouble() ?? 0;
     return [
-      if (on('eqOn') && !eq) 'equalizer',
+      if ((on('eqOn') ||
+              sound['autoEq'] != null ||
+              ((sound['tilt'] as num?)?.toDouble() ?? 0).abs() > 0.01 ||
+              ((sound['bassShelf'] as num?)?.toDouble() ?? 0).abs() > 0.01 ||
+              ((sound['trebleShelf'] as num?)?.toDouble() ?? 0).abs() > 0.01) &&
+          !eq)
+        'equalizer/headphone correction',
       if (on('rvOn') && !reverb) 'reverb',
       if (on('ldOn') && !loudness) 'loudness',
       if (on('xfOn') && !crossfeed) 'crossfeed',
+      if (sound['spMode'] is num && (sound['spMode'] as num).toInt() != 0 && !spatial) 'spatial audio',
       if (on('mono') && !mono) 'mono',
       if (bal.abs() > 0.009 && !balance) 'balance',
       if (semis != 0 && !pitch) 'pitch',
@@ -91,9 +137,21 @@ class SoundCaps {
 
   @override
   bool operator ==(Object other) =>
-      other is SoundCaps && other.eq == eq && other.preamp == preamp && other.reverb == reverb && other.loudness == loudness && other.crossfeed == crossfeed && other.mono == mono && other.balance == balance && other.pitch == pitch && other.keepPitch == keepPitch && other.surround == surround && other.place == place;
+      other is SoundCaps &&
+      other.eq == eq &&
+      other.preamp == preamp &&
+      other.reverb == reverb &&
+      other.loudness == loudness &&
+      other.crossfeed == crossfeed &&
+      other.mono == mono &&
+      other.balance == balance &&
+      other.pitch == pitch &&
+      other.keepPitch == keepPitch &&
+      other.surround == surround &&
+      other.spatial == spatial &&
+      other.place == place;
   @override
-  int get hashCode => Object.hash(eq, preamp, reverb, loudness, crossfeed, mono, balance, pitch, keepPitch, surround, place);
+  int get hashCode => Object.hash(eq, preamp, reverb, loudness, crossfeed, mono, balance, pitch, keepPitch, surround, spatial, place);
 }
 
 /// One platform's sound processor.
@@ -150,7 +208,16 @@ class AndroidSoundBackend extends SoundBackend {
       if (c != null) {
         final band = c['bandProcessor'] != false;
         final stage = c['channelStage'] != false;
-        caps = SoundCaps.android.copyWith(eq: band, preamp: band, loudness: band, reverb: c['reverb'] != false, mono: stage, balance: stage, crossfeed: stage);
+        caps = SoundCaps.android.copyWith(
+          eq: band,
+          preamp: band,
+          loudness: band,
+          reverb: c['reverb'] != false,
+          mono: stage,
+          balance: stage,
+          crossfeed: stage,
+          spatial: stage,
+        );
       }
     } catch (_) {}
   }
@@ -196,11 +263,17 @@ class IosSoundBackend extends SoundBackend {
   /// What was last sent (tests).
   Map<String, Object?>? lastEq, lastChannels;
 
-  static List<double> gainsFor(AudioLab lab) => [for (final f in bands) EqMath.curveDb(lab.nodes, f).clamp(-15.0, 15.0)];
+  static List<double> gainsFor(AudioLab lab) => [
+    for (final f in bands)
+      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) + EqMath.curveDb(lab.correctionNodes, f))
+          .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+          .toDouble(),
+  ];
 
   @override
   Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
-    final on = lab.eqOn;
+    // AutoEQ/tilt bhi isi tap se jaate hain (EQ off ho tab bhi).
+    final on = lab.eqOn || lab.correctionOn;
     final was = labOwnsEq;
     labOwnsEq = on;
     if (on) {
@@ -245,23 +318,55 @@ class WebSoundBackend extends SoundBackend {
   /// What was last sent (tests).
   Map<String, Object?>? lastEq;
 
+  /// 4.0 Spatial Audio on web: asal WebAudio mid-side matrix + Haas
+  /// delay + halka room (web/index.html). Default Wide graph route
+  /// NAHI karta (iPhone lock-screen plain rahe, loudness wala rule) —
+  /// sirf user ka khud chuna (explicit) mode graph par lagta hai.
+  static SpatialParams? spatialFor(AudioLab lab) => lab.spatialExplicit && lab.spatialOn ? lab.spatialParams : null;
+
   /// Band gains: EQ curve (when on) + loudness bass shelf (when loudness
   /// is explicitly on), each clamped like the iPhone tap.
   static List<double> gainsFor(AudioLab lab) => [
     for (final f in bands)
-      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) + (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0)).clamp(-15.0, 15.0).toDouble(),
+      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
+              EqMath.curveDb(lab.correctionNodes, f) +
+              (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
+          .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+          .toDouble(),
   ];
+
+  /// Graph kab route ho: EQ, explicit loudness/spatial, ya user ka khud
+  /// chuna AutoEQ/tilt/crossfeed (yeh teeno explicit hi hote hain).
+  /// Default Wide/loudness graph route NAHI karte (lock-screen plain).
+  static bool ownsGraph(AudioLab lab) =>
+      lab.eqOn || lab.loudOnExplicit || spatialFor(lab) != null || lab.correctionOn || (lab.crossfeedOn && !lab.crossfeedSpeakers);
 
   @override
   Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
     final loud = lab.loudOnExplicit;
-    final on = lab.eqOn || loud;
+    final sp = spatialFor(lab);
+    final on = ownsGraph(lab);
     final was = labOwnsEq;
     labOwnsEq = on;
+    // Spatial hamesha bhejo (off = neutral matrix), taaki classic EQ
+    // graph chala raha ho tab bhi spatial bana rahe / saaf band ho.
+    WebEqBridge.setSpatial(
+      width: sp?.width ?? 1,
+      haasMs: sp?.haasMs ?? 0,
+      room: sp?.room ?? 0,
+      compDb: sp?.compDb ?? 0,
+      rotateHz: sp?.rotateHz ?? 0,
+      rotateDepth: sp?.rotateDepth ?? 0,
+    );
+    WebEqBridge.setCrossfeed(
+      amount: lab.crossfeedOn && !lab.crossfeedSpeakers ? lab.crossfeedAmount : 0,
+      db: lab.crossfeedDb,
+      hz: lab.crossfeedHz,
+    );
     if (on) {
       final gains = gainsFor(lab);
-      final preamp = lab.effectivePreamp + (loud ? lab.loudBoost.clamp(0.0, 6.0).toDouble() : 0);
-      lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': preamp};
+      final preamp = lab.guardedInputGainDb(boostDb: loud ? lab.loudBoost.clamp(0.0, 6.0).toDouble() : 0, includeBass: loud);
+      lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': preamp, 'spWidth': sp?.width ?? 1};
       WebEqBridge.setEq(enabled: true, freqs: bands, gains: gains, preampDb: preamp);
     } else if (was) {
       lastEq = {'enabled': false, 'freqs': bands, 'gains': List<double>.filled(bands.length, 0), 'preampDb': 0.0};

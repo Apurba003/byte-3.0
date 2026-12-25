@@ -9,6 +9,7 @@
 // Other logged-in music apps get the same row with their own playlists.
 
 import 'dart:async';
+import 'motion.dart';
 
 import 'package:flutter/material.dart';
 
@@ -196,7 +197,7 @@ Future<List<Item>?> bringInWithProgress(BuildContext context, SpotifyPlaylistInf
   final nav = Navigator.of(context, rootNavigator: true);
   var open = true;
   unawaited(
-    showDialog<void>(
+    showByteDialog<void>(
       context: context,
       barrierDismissible: false,
       useRootNavigator: true,

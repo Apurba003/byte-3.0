@@ -501,6 +501,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// ("Keep gapless albums intact").
   bool Function(Item a, Item b) keepTogether = (_, _) => false;
 
+  /// 4.0 MixIt transition style (Audio Lab → Transition), main.dart
+  /// lab se jodta hai. Default purana crossfade hi hai.
+  MixStyle Function() mixStyle = () => MixStyle.crossfade;
+
   double _pitch = 1;
   Future<void> setPitch(double pitch) async {
     _pitch = pitch.clamp(0.25, 4.0);
@@ -3783,11 +3787,31 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (!_fading) return;
     final t = (DateTime.now().millisecondsSinceEpoch - _fadeStartAt) / _fadeMs;
     final plan = _activePlan;
-    final (outV, inV) = plan?.volumes(t) ?? CrossfadePlan.volumes(t);
+    // 4.0 MixIt style: volume/low-cut/speed outgoing deck par asal asar.
+    // Automix bass-swap plan ho toh low-cut usi ka rahe (style ka volume/
+    // speed phir bhi lage), warna style ka low-cut chale.
+    final style = mixStyle();
+    final (styleOut, styleIn) = MixStyleMath.volumes(style, t);
+    final (planOut, planIn) = plan?.volumes(t) ?? CrossfadePlan.volumes(t);
+    final outV = style == MixStyle.crossfade ? planOut : styleOut;
+    final inV = style == MixStyle.crossfade ? planIn : styleIn;
     _fadingOut?.setVolume(outV * _outGain * _duck);
     _cur.setVolume(inV * _gainFor(current.value));
+    if (style == MixStyle.tapeStop || style == MixStyle.loFi) {
+      final f = MixStyleMath.outSpeed(style, t);
+      final out = _fadingOut;
+      if (out != null) {
+        unawaited(out.setSpeed(settings.speed * f));
+        unawaited(out.setPitch(_pitch * f)); // tape rukne jaisi pitch girawat
+      }
+    }
     if (plan != null && plan.bassSwap) {
       final (outCut, inCut) = plan.lowCut(t);
+      final out = _fadingOut;
+      if (out != null) _setLowCut(out, outCut);
+      _setLowCut(_cur, inCut);
+    } else if (style == MixStyle.lowPass || style == MixStyle.loFi) {
+      final (outCut, inCut) = MixStyleMath.lowCut(style, t);
       final out = _fadingOut;
       if (out != null) _setLowCut(out, outCut);
       _setLowCut(_cur, inCut);
@@ -3830,6 +3854,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _setLowCut(out, 0);
       out.stop();
       unawaited(out.setSpeed(settings.speed));
+      unawaited(out.setPitch(_pitch)); // tape-stop ke baad pitch wapas
     }
     _setLowCut(_cur, 0);
     if (!natural && _ease != null) {

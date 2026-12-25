@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'motion.dart';
 import 'sync_help.dart';
 import 'dart:convert';
 
@@ -549,7 +550,7 @@ class _MusicAppLoginPageState extends State<MusicAppLoginPage> {
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       // A result, never a silent close.
-      await showDialog<void>(
+      await showByteDialog<void>(
         context: context,
         builder: (c) => GlassDialog(
           key: const Key('music-app-result'),
