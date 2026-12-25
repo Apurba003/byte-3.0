@@ -37,7 +37,9 @@ void main() {
     expect(p.current.value!.id, 'aaaaaaaaaa1');
     expect(p.playing, isTrue);
     final loads = fakeAudio.players.values.expand((x) => x.loads).toList();
-    expect(loads.first, contains('media.example/aaaaaaaaaa1/251'));
+    // 3.0.5: Android normal (140) se shuru hota hai, stable stretch par
+    // high earn karta hai — seedha 251 mobile data par ruk-ruk ke bajta tha.
+    expect(loads.first, contains('media.example/aaaaaaaaaa1/140'));
     await until(() => p.current.value!.id == 'aaaaaaaaaa2');
     // the second song was preloaded on the other deck before the first ended
     expect(fakeAudio.players.values.where((x) => x.loads.any((u) => u.contains('aaaaaaaaaa2'))).length, 1);
