@@ -25,11 +25,11 @@ void main() {
     final lab = AudioLab()..openForTest({});
     expect(lab.loudOn, isTrue);
     expect(lab.loudMode, LoudMode.punchy);
-    expect(lab.loudBoost, 4);
+    expect(lab.loudBoost, 6); // 3.0.7 Android loudness
     final c = lab.nativeConfig();
     expect(c['mbcOn'], isTrue);
     expect(c['limiterOn'], isTrue, reason: 'boost never clips on Android');
-    expect(c['inputGain'], 4, reason: 'Android input gain carries the boost');
+    expect(c['inputGain'], 6, reason: 'Android input gain carries the boost');
     lab.loudOn = false;
     expect(lab.nativeConfig()['inputGain'], 0);
   });
@@ -54,7 +54,7 @@ void main() {
       final lab = AudioLab()..openForTest({});
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());
       expect(ByteDesktopAudio.usableEffects, '', reason: 'chain would silence Windows');
-      expect(ByteDesktopAudio.loudnessBoostDb, 4);
+      expect(ByteDesktopAudio.loudnessBoostDb, 6);
       lab.loudOn = false;
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());
       expect(ByteDesktopAudio.loudnessBoostDb, 0);

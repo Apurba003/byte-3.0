@@ -163,7 +163,7 @@ enum LoudMode { gentle, punchy, night, max }
 
 const loudModes = <LoudMode, ({double boost, double comp})>{
   LoudMode.gentle: (boost: 2, comp: 0.2),
-  LoudMode.punchy: (boost: 4, comp: 0.35),
+  LoudMode.punchy: (boost: 6, comp: 0.5), // 3.0.7: Android par +4 kam tha (Apu), limiter -3 guard
   LoudMode.night: (boost: 5, comp: 0.7),
   LoudMode.max: (boost: 8, comp: 0.6),
 };
@@ -189,10 +189,29 @@ class AudioLab extends ChangeNotifier {
     } catch (_) {
       _m = {};
     }
+    _migrateLoudness307();
   }
 
   @visibleForTesting
-  void openForTest([Map<String, Object?>? m]) => _m = {...?m};
+  void openForTest([Map<String, Object?>? m]) {
+    _m = {...?m};
+    _migrateLoudness307();
+  }
+
+  /// 3.0.7: purana Punchy default (+4 dB / comp 0.35) stored ho toh ek
+  /// baar naye default (+6 / 0.5) par le jao — Android loudness kam thi.
+  /// User ne khud slider ghumaya ho (value default se alag) toh nahi chheda.
+  void _migrateLoudness307() {
+    if (_m['ld307'] == true) return;
+    _m['ld307'] = true;
+    final mode = _m['ldMode'];
+    final boost = _m['ldBoost'];
+    final comp = _m['ldComp'];
+    if ((mode == null || mode == 1) && boost is num && boost == 4 && comp is num && comp == 0.35) {
+      _m['ldBoost'] = 6.0;
+      _m['ldComp'] = 0.5;
+    }
+  }
 
   T _g<T>(String k, T d) {
     final v = _m[k];
@@ -372,7 +391,7 @@ class AudioLab extends ChangeNotifier {
   // ── Loudness ──
   bool get loudOn => _g('ldOn', true); // 3.0.1: on by default (Apu: songs too quiet on Windows/Android)
   set loudOn(bool v) => _s('ldOn', v);
-  LoudMode get loudMode => LoudMode.values[_g('ldMode', 1)]; // default Punchy (+4 dB)
+  LoudMode get loudMode => LoudMode.values[_g('ldMode', 1)]; // default Punchy (+6 dB, 3.0.7)
   set loudMode(LoudMode m) {
     _m['ldBoost'] = loudModes[m]!.boost;
     _m['ldComp'] = loudModes[m]!.comp;

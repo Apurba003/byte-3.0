@@ -446,10 +446,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
             // song dry midway (2.0).
             audioLoadConfiguration: const AudioLoadConfiguration(
               androidLoadControl: AndroidLoadControl(
-                minBufferDuration: Duration(seconds: 60),
+                minBufferDuration: Duration(seconds: 90), // 3.0.7: ruk-ruk band, zyada slack
                 maxBufferDuration: Duration(minutes: 3),
-                bufferForPlaybackDuration: Duration(milliseconds: 1500),
-                bufferForPlaybackAfterRebufferDuration: Duration(seconds: 4),
+                bufferForPlaybackDuration: Duration(seconds: 3), // 3.0.7: 1.5s par shuru hoke atakta tha
+                bufferForPlaybackAfterRebufferDuration: Duration(seconds: 6),
               ),
             ),
             audioPipeline: deckEq != null
@@ -1228,7 +1228,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   AudioQuality? get qualityCapForTest => _cap;
 
   AudioQuality _adaptive(AudioQuality want) {
-    _cap ??= (kIsWeb || webLockMode)
+    // 3.0.7 (Apu: Android gaana ruk ruk ke): Android bhi normal (160)
+    // se shuru, stable stretch par high (320) earn kare — seedha 320
+    // mobile data par atakta tha. Windows bada buffer, high se shuru.
+    _cap ??= (kIsWeb || webLockMode || defaultTargetPlatform == TargetPlatform.android)
         ? AudioQuality.normal
         : AudioQuality.high;
     return want.index <= _cap!.index ? want : _cap!;

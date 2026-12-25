@@ -12,10 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Byte 3.0 brand', () {
-    test('naam, credit aur version 3.0.4', () {
+    test('naam, credit aur version 3.0.5', () {
       expect(Brand.appName, 'Byte');
       expect(Brand.owner, 'Apurba Laskar');
-      expect(Brand.version, '3.0.4');
+      expect(Brand.version, '3.0.5');
     });
   });
 
@@ -86,7 +86,7 @@ void main() {
   group('loud sound parity', () {
     test('loud modes: gentle < punchy < night < max boost, comp hamesha 0..1', () {
       final boosts = [for (final m in LoudMode.values) loudModes[m]!.boost];
-      expect(boosts, [2, 4, 5, 8]);
+      expect(boosts, [2, 6, 5, 8]); // 3.0.7 Punchy +6
       for (final m in LoudMode.values) {
         expect(loudModes[m]!.comp, inInclusiveRange(0, 1));
       }

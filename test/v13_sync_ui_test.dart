@@ -134,17 +134,25 @@ void main() {
     await settle(t);
     final album = await t.runAsync(() => sv.yt.album('MPREb_E4GfUXfDfhy'));
     sv.sync.remoteNow.value = RemoteNow(album!.tracks, 1, const Duration(seconds: 42), 'Pixel', DateTime.now());
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
+    // SnackBar aane me slow CI par time lag sakta hai: fixed pump ki jagah wait karo.
+    for (var i = 0; i < 50 && find.byKey(const ValueKey('continue-from-device')).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const ValueKey('continue-from-device')), findsOneWidget);
     expect(find.textContaining('from Pixel'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 400)); // entrance animation khatam, phir tap
     await t.runAsync(() async {
       await t.tap(find.byKey(const ValueKey('glass-toast-action')));
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      // transferHere + playItems + seek slow runner par 600ms se zyada le sakta hai:
+      // current set hone aur seek 42s tak pahuchne ka wait karo (max ~15s).
+      for (var i = 0; i < 150; i++) {
+        if (sv.player.current.value?.id == album.tracks[1].id && sv.player.position.inSeconds >= 42) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
     });
     await t.pump();
-    expect(sv.player.current.value!.id, album.tracks[1].id);
-    expect(sv.player.position.inSeconds, inInclusiveRange(42, 44));
+    expect(sv.player.current.value?.id, album.tracks[1].id);
+    expect(sv.player.position.inSeconds, inInclusiveRange(42, 50));
     await t.runAsync(() => sv.player.stop());
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));

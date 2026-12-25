@@ -17,8 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('bass proportional hai: boost badha toh bass badha, cap +6, off = 0', () {
     final lab = AudioLab()..openForTest({});
-    expect(lab.loudBoost, 4);
-    expect(lab.loudBassDb, 3, reason: 'Punchy +4 boost -> +3 bass');
+    expect(lab.loudBoost, 6);
+    expect(lab.loudBassDb, 4.5, reason: 'Punchy +6 boost -> +4.5 bass (3.0.7)');
     lab.loudBoost = 2;
     expect(lab.loudBassDb, 1.5);
     lab.loudBoost = 8;
@@ -32,7 +32,7 @@ void main() {
   test('Android native config: band gains mein bass shelf, limiter on', () {
     final lab = AudioLab()..openForTest({});
     final c = lab.nativeConfig();
-    expect(c['loudBassDb'], 3);
+    expect(c['loudBassDb'], 4.5);
     expect(c['limiterOn'], isTrue, reason: 'bass+boost clip na kare');
     final gains = (c['gains'] as List).cast<double>();
     final cutoffs = (c['cutoffs'] as List).cast<double>();
@@ -50,7 +50,7 @@ void main() {
     final lab = AudioLab()..openForTest({});
     final g = mpvFilterGraph(lab);
     expect(g, contains('lowshelf=f=100'));
-    expect(g, contains('g=3.00'));
+    expect(g, contains('g=4.50'));
     expect(g.indexOf('lowshelf'), lessThan(g.indexOf('acompressor')));
     expect(g.indexOf('lowshelf'), lessThan(g.indexOf('alimiter')));
     lab.loudBoost = 8;
@@ -74,7 +74,7 @@ void main() {
     final gains = (backend.lastEq?['gains'] as List).cast<double>();
     expect(gains.first, greaterThan(2.5), reason: '32 Hz band par bass shelf');
     expect(gains.last.abs(), lessThan(0.1));
-    expect(backend.lastEq?['preampDb'], 4, reason: 'loudness boost preamp mein');
+    expect(backend.lastEq?['preampDb'], 6, reason: 'loudness boost preamp mein');
     lab.loudBoost = 8;
     await backend.apply(lab, lab.nativeConfig());
     final g2 = (backend.lastEq?['gains'] as List).cast<double>();
@@ -111,8 +111,8 @@ void main() {
       final lab = AudioLab()..openForTest({});
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());
       expect(ByteDesktopAudio.usableEffects, '', reason: 'chain Windows par gaana silent karti hai');
-      expect(ByteDesktopAudio.loudnessBoostDb, 4);
-      expect(ByteDesktopAudio.loudnessBassDb, 3);
+      expect(ByteDesktopAudio.loudnessBoostDb, 6);
+      expect(ByteDesktopAudio.loudnessBassDb, 4.5);
       lab.loudBoost = 12;
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());
       expect(ByteDesktopAudio.loudnessBoostDb, 6, reason: 'Windows boost cap +6');

@@ -88,11 +88,11 @@ void main() {
       expect((lab.nativeConfig()['gains'] as List).every((g) => g == 0), isTrue);
       lab.loudOn = true;
       // Loudness is on by default (3.0.1): its +4 dB boost is the input gain.
-      expect(c['inputGain'], 4);
+      expect(c['inputGain'], 6);
       lab.eqOn = true;
       final c2 = lab.nativeConfig();
       expect((c2['gains'] as List).first as double, greaterThan(3));
-      expect(c2['inputGain'] as double, lessThan(4), reason: 'auto preamp pulls it down');
+      expect(c2['inputGain'] as double, lessThan(6), reason: 'auto preamp pulls it down');
       expect(c2['limiterOn'], isTrue);
     });
 
