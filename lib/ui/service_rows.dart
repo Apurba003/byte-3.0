@@ -211,7 +211,10 @@ Future<List<Item>?> bringInWithProgress(BuildContext context, SpotifyPlaylistInf
     return null;
   } finally {
     if (open) nav.pop();
-    status.dispose();
+    // status dispose NAHI: pop ke baad bhi dialog exit animation ke
+    // dauraan tree mein rehta hai aur uska ValueListenableBuilder dobara
+    // mount hokar disposed notifier par listener lagata tha (crash).
+    // Chhota sa notifier hai — dialog ke saath GC ho jayega.
   }
 }
 

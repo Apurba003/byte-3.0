@@ -28,6 +28,19 @@ class Settings extends ChangeNotifier {
       }
       await _b?.put('qBest228', true);
     }
+    // 4.0 (Apu: audio quality zyada, lossless provide karo): Best ko
+    // ek baar Lossless tier par lift karo. Jaha source asal lossless
+    // de waha lossless, online par sabse high lossy (label sach).
+    // Stutter adaptive cap sambhalta hai (start normal/high, stable
+    // par earn). Baad ki hand pick Settings mein stick karegi.
+    if (_b?.get('qLossless40') != true) {
+      for (final k in const ['qWifi', 'qMobile', 'qDownload']) {
+        if (_b?.get(k) == AudioQuality.high.index || _b?.get(k) == null) {
+          await _b?.put(k, AudioQuality.lossless.index);
+        }
+      }
+      await _b?.put('qLossless40', true);
+    }
     // 1.4.4 (Apurba): lyrics in another script open Romanized by default.
     // 1.4.3's automatic dual look was never his pick, so any look saved
     // without the "picked by hand" mark is dropped once; a hand pick stays.
@@ -58,12 +71,15 @@ class Settings extends ChangeNotifier {
   bool get pureBlack => _get('pureBlack', false);
   set pureBlack(bool v) => _set('pureBlack', v);
 
-  AudioQuality get wifiQuality => AudioQuality.values[_get('qWifi', AudioQuality.high.index)];
+  AudioQuality _quality(String k) =>
+      AudioQuality.values[_get(k, AudioQuality.lossless.index).clamp(0, AudioQuality.values.length - 1)];
+  AudioQuality get wifiQuality => _quality('qWifi');
   set wifiQuality(AudioQuality q) => _set('qWifi', q.index);
-  // Best on mobile data too (Apurba, v1.3: "audio high quality mein hone chahiye sab")
-  AudioQuality get mobileQuality => AudioQuality.values[_get('qMobile', AudioQuality.high.index)];
+  // Lossless tier mobile data par bhi (Apu: sabse high quality sab);
+  // adaptive cap stutter rokta hai — start normal, stable par earn.
+  AudioQuality get mobileQuality => _quality('qMobile');
   set mobileQuality(AudioQuality q) => _set('qMobile', q.index);
-  AudioQuality get downloadQuality => AudioQuality.values[_get('qDownload', AudioQuality.high.index)];
+  AudioQuality get downloadQuality => _quality('qDownload');
   set downloadQuality(AudioQuality q) => _set('qDownload', q.index);
 
   /// 0 = no blend (a short silence between songs, 1.4.5), up to 12 s of overlap.

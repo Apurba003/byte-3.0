@@ -6,6 +6,7 @@ import 'package:hive_ce/hive.dart';
 
 import '../core/models.dart';
 import '../core/net.dart';
+import '../core/streams.dart' show AudioQuality;
 import '../lyrics/lrc.dart';
 
 /// Audio quality a source states for a song (only what it really says).
@@ -127,6 +128,11 @@ class Addons extends ChangeNotifier {
 
   /// Settings → Dolby Atmos (on and the output can play it).
   bool Function() preferAtmos = () => false;
+
+  /// Settings quality (4.0): lossless tier par addon se asal
+  /// lossless maango (`prefer=lossless`); addon jo de wahi bajega,
+  /// label format se sach dikhega.
+  AudioQuality Function() quality = () => AudioQuality.lossless;
   Addons(this.net);
 
   static const itemPrefix = 'addon:';
@@ -264,19 +270,56 @@ class Addons extends ChangeNotifier {
     }
   }
 
+  /// Sabse high stream chuno (4.0): hi-res lossless > lossless >
+  /// sabse zyada bitrate. Sach label format se banta hai — lossy ko
+  /// lossless kabhi nahi kaha jata.
+  static Map bestStreamOf(List<Map> streams) {
+    double score(Map m) {
+      final f = SourceFormat.fromJson(m);
+      final base = f.hiRes
+          ? 30000000
+          : f.lossless
+          ? 20000000
+          : f.atmos
+          ? 10000000
+          : 0;
+      return base +
+          (f.bitrate ?? 0) +
+          (f.sampleRate ?? 0) / 10 +
+          (f.bitDepth ?? 0) * 100;
+    }
+
+    var best = streams.first;
+    for (final m in streams) {
+      if (score(m) > score(best)) best = m;
+    }
+    return best;
+  }
+
   /// Where to play an addon song from.
   Future<AddonStream> stream(String itemId) async {
     final p = parseId(itemId);
     final a = p == null ? null : byId(p.$1);
     if (p == null || a == null) throw const AddonProblem('That addon was removed');
-    // Settings → Dolby Atmos: ask for the Atmos version (the addon decides if it has one).
+    // Settings → Dolby Atmos: ask for the Atmos version (the addon
+    // decides if it has one). 4.0: lossless tier par asal lossless
+    // maango; purane addon prefer ko ignore karke apna stream denge.
+    final prefer = preferAtmos()
+        ? 'atmos'
+        : quality() == AudioQuality.lossless
+        ? 'lossless'
+        : null;
     final r = await net.get(
-      _at(a.base, 'stream/${Uri.encodeComponent(p.$2)}', preferAtmos() ? const {'prefer': 'atmos'} : null),
+      _at(a.base, 'stream/${Uri.encodeComponent(p.$2)}', prefer == null ? null : {'prefer': prefer}),
       headers: _auth(a.token),
       timeout: const Duration(seconds: 15),
     );
     if (!r.ok) throw AddonProblem('${a.name} answered ${r.status}');
-    final m = r.json as Map;
+    var m = r.json as Map;
+    // Addon kai quality de (`streams:[{url,codec,…}]`) toh sabse
+    // high chuno; ek hi `url` wala purana jawab waisa hi chalta hai.
+    final list = (m['streams'] as List?)?.whereType<Map>().where((x) => x['url'] != null).toList();
+    if (list != null && list.isNotEmpty) m = bestStreamOf(list);
     final url = resolveUnder(a.base, '${m['url']}');
     final f = SourceFormat.fromJson(m);
     if (f.codec != null) formats[itemId] = f;

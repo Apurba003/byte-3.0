@@ -3,7 +3,7 @@ class Brand {
   static const appName = 'Byte';
   static const owner = 'Apurba Laskar';
   static const copyright = '© 2026 Apurba Laskar';
-  static const version = '4.0.0';
+  static const version = '4.0.1';
   static const tagline = 'Music, beautifully.';
   static const userAgent = 'Byte/1.0 (music player by Apurba Laskar)';
 }

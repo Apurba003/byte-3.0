@@ -7,6 +7,7 @@ import '../../services.dart';
 import '../art_background.dart' show BlurredCover;
 import '../nav.dart';
 import '../shelves.dart';
+import '../motion.dart';
 import '../widgets.dart';
 
 /// Album, playlist or artist page.
@@ -101,6 +102,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                       alignment: const Alignment(0, 0.15),
                       child: Hero(
                         tag: widget.heroTag ?? 'art-${it.kind.name}-${it.id}',
+                        createRectTween: ByteMotion.heroRect,
                         child: Material(
                           elevation: 18,
                           shadowColor: Colors.black54,

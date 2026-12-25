@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:byte/core/models.dart';
-import 'package:byte/data/cloud_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

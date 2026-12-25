@@ -156,7 +156,19 @@ class ByteEqualizer extends ChangeNotifier {
     }
     // 1.4.5: while the Audio Lab equalizer is on it owns the iPhone tap.
     if (ios && !(IosSoundBackend.labOwnsEq && !settings.eqEnabled)) {
-      final call = <String, Object>{'enabled': settings.eqEnabled, 'freqs': iosBands, 'gains': gains};
+      // 4.0: classic EQ tap chalaye tab bhi Audio Lab loudness ka
+      // proportional bass gains ke upar juda rahe (boost+limiter
+      // native taraf alag stored hai, 'set' use nahi chhedta jab
+      // boostDb na bheja jaye).
+      final bass = IosSoundBackend.loudBassGains;
+      final merged = [
+        for (var i = 0; i < gains.length; i++) (gains[i] + (i < bass.length ? bass[i] : 0)).clamp(-12.0, 12.0).toDouble(),
+      ];
+      final call = <String, Object>{
+        'enabled': settings.eqEnabled || bass.any((g) => g.abs() > 0.01),
+        'freqs': iosBands,
+        'gains': merged,
+      };
       lastIosCall = call;
       try {
         await _ch.invokeMethod('set', call);

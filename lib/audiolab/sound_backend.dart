@@ -59,7 +59,10 @@ class SoundCaps {
     spatial: true,
     place: 'on this phone',
   );
-  static const ios = SoundCaps(eq: true, mono: true, balance: true, place: 'on iPhone');
+  // 4.0: iPhone tap par loudness bhi asal hai (boost + proportional
+  // bass + -3 dB envelope limiter, ios/Runner/ByteEQ.m) — pehle
+  // loudness iPhone par dummy/grey tha, gaana dheema lagta tha.
+  static const ios = SoundCaps(eq: true, loudness: true, mono: true, balance: true, place: 'on iPhone');
   static const web = SoundCaps(eq: true, preamp: true, loudness: true, crossfeed: true, spatial: true, place: 'in the browser');
   static const mac = SoundCaps(place: 'on this Mac');
 
@@ -263,9 +266,19 @@ class IosSoundBackend extends SoundBackend {
   /// What was last sent (tests).
   Map<String, Object?>? lastEq, lastChannels;
 
+  /// Sirf loudness-bass shelf ke band gains — classic EQ tap chalaye
+  /// tab bhi bass uske gains ke upar judta hai (ByteEqualizer merge
+  /// karta hai), warna classic EQ on karte hi bass gayab ho jata.
+  static List<double> loudBassGains = List<double>.filled(bands.length, 0);
+
+  /// Tap par jaane wala boost (limiter guard ke saath max-safe cap).
+  static double boostFor(AudioLab lab) => lab.loudOn ? lab.loudBoost.clamp(0.0, AudioLab.guardedBoostCapDb).toDouble() : 0;
+
   static List<double> gainsFor(AudioLab lab) => [
     for (final f in bands)
-      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) + EqMath.curveDb(lab.correctionNodes, f))
+      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
+              EqMath.curveDb(lab.correctionNodes, f) +
+              (lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
           .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
           .toDouble(),
   ];
@@ -273,16 +286,29 @@ class IosSoundBackend extends SoundBackend {
   @override
   Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
     // AutoEQ/tilt bhi isi tap se jaate hain (EQ off ho tab bhi).
-    final on = lab.eqOn || lab.correctionOn;
+    // 4.0 loudness bhi: default-on boost+bass tap par, -3 dB limiter
+    // guard ke saath (native envelope limiter).
+    loudBassGains = [for (final f in bands) lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0.0];
+    final on = lab.eqOn || lab.correctionOn || lab.loudOn;
     final was = labOwnsEq;
     labOwnsEq = on;
     if (on) {
-      lastEq = {'enabled': true, 'freqs': bands, 'gains': gainsFor(lab)};
+      // preampDb explicit: tap ka purana auto-preamp (-maxGain) bass
+      // shelf ko hi kaat deta tha. Guarded input gain (boost ke bina,
+      // woh alag boostDb hai) stacking ko ceiling mein rakhta hai,
+      // -3 dB limiter aakhri guard hai.
+      lastEq = {
+        'enabled': true,
+        'freqs': bands,
+        'gains': gainsFor(lab),
+        'boostDb': boostFor(lab),
+        'preampDb': lab.guardedInputGainDb(),
+      };
       try {
         await _ch.invokeMethod('set', lastEq);
       } catch (_) {}
     } else if (was) {
-      lastEq = {'enabled': false, 'freqs': bands, 'gains': List<double>.filled(bands.length, 0)};
+      lastEq = {'enabled': false, 'freqs': bands, 'gains': List<double>.filled(bands.length, 0), 'boostDb': 0.0};
       try {
         await _ch.invokeMethod('set', lastEq);
       } catch (_) {}
@@ -299,7 +325,7 @@ class IosSoundBackend extends SoundBackend {
 /// web/index.html (window.__byteEq). The Audio Lab curve is sent as 10
 /// bands + preamp, exactly like the iPhone tap; while it's on, the
 /// classic equalizer (which shares the graph) leaves it alone.
-/// Loudness rides the same graph (boost as preamp, capped +6 dB, plus
+/// Loudness rides the same graph (boost as preamp, capped +8 dB, plus
 /// the proportional bass shelf in the band gains; a limiter compressor
 /// in the graph guards clipping) — but only when the user switched it
 /// on himself: default-on loudness must not route the graph, or iPhone
@@ -365,7 +391,12 @@ class WebSoundBackend extends SoundBackend {
     );
     if (on) {
       final gains = gainsFor(lab);
-      final preamp = lab.guardedInputGainDb(boostDb: loud ? lab.loudBoost.clamp(0.0, 6.0).toDouble() : 0, includeBass: loud);
+      // 4.0: web boost cap +6 se max-safe +8 (Max mode web par bhi
+      // poora), -3 dB limiter compressor guard waisa hi.
+      final preamp = lab.guardedInputGainDb(
+        boostDb: loud ? lab.loudBoost.clamp(0.0, AudioLab.guardedBoostCapDb).toDouble() : 0,
+        includeBass: loud,
+      );
       lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': preamp, 'spWidth': sp?.width ?? 1};
       WebEqBridge.setEq(enabled: true, freqs: bands, gains: gains, preampDb: preamp);
     } else if (was) {

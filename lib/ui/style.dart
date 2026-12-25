@@ -179,7 +179,11 @@ class GlassBox extends StatelessWidget {
 
   /// Top bars: the blur fades out downwards instead of ending in a line (Progressive Blur).
   final bool fadeBottom;
-  const GlassBox({super.key, required this.child, required this.radius, this.tint, this.shadow = true, this.blur = 20, this.liquid = false, this.fadeBottom = false});
+
+  /// Surface hil raha hai (floating bar fold): live blur band (budget),
+  /// tint wahi rehta hai, settle par blur ease-in se wapas.
+  final bool moving;
+  const GlassBox({super.key, required this.child, required this.radius, this.tint, this.shadow = true, this.blur = 18, this.liquid = false, this.fadeBottom = false, this.moving = false});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -199,7 +203,10 @@ class GlassBox extends StatelessWidget {
     final fade = fadeBottom && on && st.progressiveBlur;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final color = tint ?? (on ? p.glass : Color.alphaBlend(p.glass.withValues(alpha: 1), p.bg));
-    final sigma = GlassPerf.light.value ? blur * 0.3 : blur;
+    // Blur budget: full-width header (scroll ke neeche) halka sigma,
+    // hilti surface par bilkul nahi, baaki par cap.
+    final base = fadeBottom ? GlassBudget.headerSigma : GlassBudget.cap(blur);
+    final sigma = moving ? 0.0 : (GlassPerf.light.value ? base * 0.3 : base);
     // 1.4.1 fix: the tint and the light sheen are two layers. They used to be
     // one BoxDecoration with both a colour and a gradient, and a gradient
     // replaces the colour, so with Liquid glass on the bars (mini player, tab
@@ -303,12 +310,8 @@ class _PressableState extends State<Pressable> {
               widget.onTap!();
             },
       onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: down && !ByteMotion.reduced(context) ? widget.scale : 1,
-        duration: ByteMotion.dur(context, ByteMotion.press),
-        curve: ByteMotion.bouncy,
-        child: widget.child,
-      ),
+      // 4.0.1: physics spring press (velocity continuity, overshoot pop)
+      child: SpringScale(pressed: down, scale: widget.scale, child: widget.child),
     );
   }
 }
@@ -346,58 +349,120 @@ class ByteScrollBehavior extends MaterialScrollBehavior {
 }
 
 /// Pill segmented control ("YouTube | Library | Podcasts").
-class SegmentedPill extends StatelessWidget {
+class SegmentedPill extends StatefulWidget {
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
-  const SegmentedPill({super.key, required this.labels, required this.index, required this.onChanged});
+  const SegmentedPill({
+    super.key,
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+  });
+  @override
+  State<SegmentedPill> createState() => _SegmentedPillState();
+}
+
+class _SegmentedPillState extends State<SegmentedPill>
+    with SingleTickerProviderStateMixin {
+  // Lens ki jagah physics spring se: tez tap par velocity bani rehti hai,
+  // aur chalte hue lens halka stretch hota hai (jelly feel).
+  late final AnimationController _pos = AnimationController.unbounded(
+    vsync: this,
+    value: widget.index.toDouble(),
+  );
+
+  @override
+  void didUpdateWidget(covariant SegmentedPill old) {
+    super.didUpdateWidget(old);
+    if (widget.index != old.index) {
+      ByteMotion.springTo(
+        _pos,
+        widget.index.toDouble(),
+        spring: ByteMotion.springSnappy,
+        reduce: ByteMotion.reduced(context),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return LayoutBuilder(
       builder: (context, c) {
-        final w = c.maxWidth / labels.length;
+        final w = c.maxWidth / widget.labels.length;
         return Container(
           height: 40,
-          decoration: BoxDecoration(color: p.fill, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(
+            color: p.fill,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Stack(
             children: [
-              AnimatedPositioned(
-                duration: ByteMotion.dur(context, ByteMotion.tab),
-                curve: ByteMotion.snappy,
-                left: w * index + 3,
-                top: 3,
-                bottom: 3,
-                width: w - 6,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: dark ? const Color(0xFF3A3A3C) : Colors.white,
-                    borderRadius: BorderRadius.circular(17),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 6, offset: const Offset(0, 2))],
-                  ),
-                ),
+              AnimatedBuilder(
+                animation: _pos,
+                builder: (context, _) {
+                  final stretch =
+                      1 + (_pos.velocity.abs() * 0.045).clamp(0.0, 0.16);
+                  final width = (w - 6) * stretch;
+                  return Positioned(
+                    left: w * _pos.value + 3 - (width - (w - 6)) / 2,
+                    top: 3,
+                    bottom: 3,
+                    width: width,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: dark ? const Color(0xFF3A3A3C) : Colors.white,
+                        borderRadius: BorderRadius.circular(17),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.10),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
               Row(
                 children: [
-                  for (var i = 0; i < labels.length; i++)
+                  for (var i = 0; i < widget.labels.length; i++)
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          onChanged(i);
+                          widget.onChanged(i);
                         },
                         child: Center(
                           child: AnimatedScale(
-                            scale: i == index && !ByteMotion.reduced(context) ? 1.06 : 1,
+                            scale:
+                                i == widget.index &&
+                                    !ByteMotion.reduced(context)
+                                ? 1.06
+                                : 1,
                             duration: ByteMotion.dur(context, ByteMotion.tab),
                             curve: ByteMotion.bouncy,
                             child: Text(
-                            labels[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 15, fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, color: p.label),
+                              widget.labels[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: i == widget.index
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: p.label,
+                              ),
                             ),
                           ),
                         ),
@@ -604,12 +669,17 @@ class GroupRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
+                      // 4.0.1: 360px par 'Lossless' value + IN USE badge ne
+                      // title column itna sikod diya ki badge overflow ho
+                      // gaya (4.8px). Wrap: jagah kam ho toh badge title ke
+                      // neeche aa jata hai, kabhi overflow nahi.
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: BT.body.copyWith(color: titleColor ?? p.label)),
-                          ),
-                          if (badge != null) ...[const SizedBox(width: 8), badge!],
+                          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: BT.body.copyWith(color: titleColor ?? p.label)),
+                          ?badge,
                         ],
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[

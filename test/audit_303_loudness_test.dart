@@ -60,10 +60,10 @@ void main() {
       expect(ByteDesktopAudio.loudnessBoostDb, 0);
     });
 
-    test('boosted volume: effective boost capped +3 dB / 141 (3.0.3 clipping guard)', () {
+    test('boosted volume: volume ceiling 141, headroom par poora boost (4.0)', () {
       expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
       expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(141.3, 0.5));
-      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(70.6, 0.5));
+      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: '4.0 headroom-aware: loud gaane ko poora boost, ceiling 141');
       expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(141.3, 0.5), reason: 'slider 12 dB capped to effective 3 on Windows');
       expect(ByteDesktopAudio.boostedVolume(0, 6), 0);
     });

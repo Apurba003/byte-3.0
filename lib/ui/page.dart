@@ -65,10 +65,11 @@ class _TabPageState extends State<TabPage> {
             left: 0,
             right: 0,
             child: IgnorePointer(
-              child: AnimatedOpacity(
+              // FadeInOut: 0 par glass tree se bahar (chhupa blur bhi kharcha tha)
+              child: FadeInOut(
                 key: const ValueKey('tab-glass-bar'),
-                opacity: scrolled ? 1 : 0,
-                duration: ByteMotion.dur(context, const Duration(milliseconds: 200)),
+                visible: scrolled,
+                duration: ByteMotion.dur(context, ByteMotion.content),
                 child: GlassBox(radius: BorderRadius.zero, shadow: false, fadeBottom: true, child: SizedBox(height: top + 60, width: double.infinity)),
               ),
             ),
@@ -205,9 +206,9 @@ class _SubPageState extends State<SubPage> {
             left: 0,
             right: 0,
             child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: collapsed ? 1 : 0,
-                duration: ByteMotion.dur(context, const Duration(milliseconds: 200)),
+              child: FadeInOut(
+                visible: collapsed,
+                duration: ByteMotion.dur(context, ByteMotion.content),
                 child: () {
                   final bar = SizedBox(
                     height: top + 60,

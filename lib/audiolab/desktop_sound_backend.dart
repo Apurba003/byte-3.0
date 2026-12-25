@@ -19,7 +19,8 @@ class DesktopSoundBackend extends SoundBackend {
   /// silenced the song there), so on Windows EQ/reverb/etc. show as not
   /// available; speed and pitch still work (the player's own).
   /// 3.0.1: Loudness works on Windows too — not through filters, through
-  /// the player's own volume above 100% (capped +6 dB in the backend), so
+  /// the player's own volume above 100% (boost capped +8 dB, aur asal
+  /// volume par +3 dB ceiling guard — package ka boostedVolume), so
   /// the song can never go silent from a rejected filter chain.
   @override
   SoundCaps get caps => !ByteDesktopAudio.available
@@ -34,7 +35,7 @@ class DesktopSoundBackend extends SoundBackend {
     // the boost inside the filter graph (volume + compressor + limiter),
     // so no extra volume there — that would double-boost.
     await ByteDesktopAudio.setLoudnessBoostDb(
-      !ByteDesktopAudio.filtersSupported && lab.loudOn ? lab.loudBoost.clamp(0.0, 6.0) : 0,
+      !ByteDesktopAudio.filtersSupported && lab.loudOn ? lab.loudBoost.clamp(0.0, AudioLab.guardedBoostCapDb) : 0,
     );
     // Bass proportional to the boost: in the filter chain where filters
     // run (Linux, mpv lowshelf before the limiter); on Windows kept with

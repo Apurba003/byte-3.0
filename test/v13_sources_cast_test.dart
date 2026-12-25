@@ -186,7 +186,7 @@ void main() {
       expect(st.url.toString(), 'https://nas.local:8443/byte/files/1.flac');
       expect(st.format.badge, 'Lossless');
       expect(st.headers['Authorization'], 'Bearer secret');
-      expect(asked.last.url.queryParameters.containsKey('prefer'), isFalse);
+      expect(asked.last.url.queryParameters['prefer'], 'lossless', reason: '4.0 lossless tier addon se asal lossless maangta hai');
       ad.preferAtmos = () => true;
       await ad.stream(r.items.first.id);
       expect(asked.last.url.queryParameters['prefer'], 'atmos');

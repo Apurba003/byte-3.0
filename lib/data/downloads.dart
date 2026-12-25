@@ -518,6 +518,50 @@ class Downloads extends ChangeNotifier {
 /// never take the bandwidth the playing song needs (2.0.28 stutter).
 int Function()? fetchToFileRateCap;
 
+/// 4.0 aggregate background budget (Apu: gana ruk ruk chal raha):
+/// pehle cap har fetchToFile call ka apna tha — 1 download + Automix
+/// prefetch (+ dusra download) har ek 128 KB/s le sakta tha, kul
+/// 256-384 KB/s, streamed gaana buffer dry. Ab sab background fetch
+/// ek hi reservation timeline share karte hain: kul rate cap se upar
+/// kabhi nahi, chahe kitne hi fetch ek saath chalein.
+class BackgroundFetchBudget {
+  static DateTime _nextFree = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Test seam: timeline saaf karo (purani reservation agle test ko
+  /// na roke).
+  @visibleForTesting
+  static void resetForTest() => _nextFree = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// [bytes] abhi aaye hain; aggregate cap [capOf] ke hisaab se jitna
+  /// rukna pade ruko (TCP backpressure sender ko throttle karta hai).
+  /// Cap beech mein band ho jaye (gaana ruka/local) toh turant chhodo.
+  static Future<void> throttle(int bytes, int Function() capOf, {bool Function()? cancelled, bool last = false}) async {
+    final cap = capOf();
+    if (cap <= 0 || bytes <= 0) return;
+    final now = DateTime.now();
+    final start = _nextFree.isAfter(now) ? _nextFree : now;
+    // Is chunk ki bandwidth-time reserve karo aur slot khatam hone
+    // tak agla read roko: agla chunk (kisi bhi fetch ka) iske baad
+    // hi budget payega — yahi aggregate hai. Aakhri chunk par wait
+    // nahi (file pura), par reservation phir bhi banti hai taaki
+    // dusra fetch usi bandwidth ko dobara na le.
+    _nextFree = start.add(Duration(microseconds: bytes * 1000000 ~/ cap));
+    if (last) return;
+    var wait = _nextFree.difference(now);
+    while (wait > Duration.zero) {
+      if (cancelled?.call() ?? false) throw const _Abandoned();
+      if (capOf() <= 0) {
+        // Playback band: reservation chhodo, fetch full speed.
+        _nextFree = DateTime.now();
+        return;
+      }
+      final slice = wait > const Duration(milliseconds: 200) ? const Duration(milliseconds: 200) : wait;
+      await Future<void>.delayed(slice);
+      wait -= slice;
+    }
+  }
+}
+
 /// Downloads [url] into [out] in 4 MB ranges (YouTube serves big files that way).
 Future<void> fetchToFile(Uri url, File out, int? total, String? ua, void Function(double) onProgress,
     {bool Function()? cancelled, int Function()? rateCap}) async {
@@ -525,8 +569,6 @@ Future<void> fetchToFile(Uri url, File out, int? total, String? ua, void Functio
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   final sink = out.openWrite();
   var got = 0;
-  var windowStart = DateTime.now();
-  var windowBytes = 0;
   try {
     const chunk = 4 * 1024 * 1024;
     while (true) {
@@ -556,28 +598,15 @@ Future<void> fetchToFile(Uri url, File out, int? total, String? ua, void Functio
         // Always signal, even with unknown length: the queue's stall
         // watchdog reads this as "still alive".
         onProgress(total != null && total > 0 ? (got / total).clamp(0.0, 1.0) : 0);
-        // Playback priority: pause reading (TCP backpressure throttles
-        // the sender) once this second's background budget is spent.
-        final cap = rateCap?.call() ?? fetchToFileRateCap?.call() ?? 0;
-        if (cap > 0) {
-          windowBytes += b.length;
-          final elapsed = DateTime.now().difference(windowStart);
-          if (elapsed >= const Duration(seconds: 1)) {
-            windowStart = DateTime.now();
-            windowBytes = 0;
-          } else if (windowBytes >= cap) {
-            // Proportional: one big chunk must not burst past the cap.
-            var wait = Duration(milliseconds: windowBytes * 1000 ~/ cap) - elapsed;
-            while (wait > Duration.zero) {
-              if (cancelled?.call() ?? false) throw const _Abandoned();
-              final slice = wait > const Duration(milliseconds: 200) ? const Duration(milliseconds: 200) : wait;
-              await Future<void>.delayed(slice);
-              wait -= slice;
-            }
-            windowStart = DateTime.now();
-            windowBytes = 0;
-          }
-        }
+        // Playback priority (4.0 aggregate): sab background fetch ek
+        // hi budget share karte hain — download + Automix prefetch
+        // milke bhi cap se upar bandwidth nahi le sakte.
+        await BackgroundFetchBudget.throttle(
+          b.length,
+          () => rateCap?.call() ?? fetchToFileRateCap?.call() ?? 0,
+          cancelled: cancelled,
+          last: total != null && got >= total,
+        );
       }
       await sink.flush(); // disk peeche reh jaye toh memory mein buffer na bhare
       // 2.0.4 QA: an empty 206 chunk with bytes still owed looped here

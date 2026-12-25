@@ -3,7 +3,16 @@ import 'dart:async';
 import 'innertube.dart';
 import 'innertube_parse.dart';
 
-enum AudioQuality { low, normal, high }
+/// Quality tiers. [lossless] sabse upar hai (4.0, Apu: lossless
+/// provide karo): jaha source asal lossless de (local file, addon,
+/// apna server — FLAC/ALAC/WAV) waha wahi bajta hai; online
+/// catalogue/YouTube lossy hi dete hain, waha lossless tier ka matlab
+/// hai sabse high lossy stream (catalogue 320 AAC, YouTube best
+/// Opus/AAC) — label hamesha asal codec/bitrate dikhata hai, fake
+/// "Lossless" kabhi nahi. Stutter balance adaptive cap se hai:
+/// shuruaat normal/high, stable play par ek-ek notch earn karke
+/// high, phir lossless tier tak (byte_handler._adaptive).
+enum AudioQuality { low, normal, high, lossless }
 
 class AudioStream {
   final int itag;
@@ -30,7 +39,42 @@ class AudioStream {
   });
   bool get isOpus => mime.contains('opus');
   bool get isMp4 => mime.startsWith('audio/mp4');
-  String get extension => isMp4 ? 'm4a' : 'webm';
+
+  /// Asal lossless codec hai kya — sirf mime/codec se, bitrate se
+  /// kabhi nahi (320 AAC lossless nahi hota, label sach rahe).
+  bool get lossless {
+    final m = mime.toLowerCase();
+    return m.contains('flac') ||
+        m.contains('alac') ||
+        m.contains('audio/wav') ||
+        m.contains('audio/x-wav') ||
+        m.contains('aiff') ||
+        m.contains('pcm');
+  }
+
+  String get codecLabel {
+    final m = mime.toLowerCase();
+    if (m.contains('flac')) return 'FLAC';
+    if (m.contains('alac')) return 'ALAC';
+    if (m.contains('wav')) return 'WAV';
+    if (m.contains('aiff')) return 'AIFF';
+    if (isOpus) return 'Opus';
+    if (isMp4) return 'AAC';
+    return mime.split(';').first.replaceFirst('audio/', '').toUpperCase();
+  }
+
+  /// Sach quality label: "Lossless · FLAC · 1411 kbps" sirf asal
+  /// lossless par; lossy par "AAC · 320 kbps" (Lossless shabd nahi).
+  String get qualityLabel =>
+      '${lossless ? 'Lossless · ' : ''}$codecLabel · ${(bitrate / 1000).round()} kbps';
+
+  String get extension => lossless
+      ? (mime.toLowerCase().contains('flac')
+            ? 'flac'
+            : mime.toLowerCase().contains('wav')
+            ? 'wav'
+            : 'm4a')
+      : (isMp4 ? 'm4a' : 'webm');
   bool get expired => DateTime.now().isAfter(expiresAt.subtract(const Duration(minutes: 10)));
   @override
   String toString() => 'AudioStream(itag $itag, $mime, ${bitrate ~/ 1000} kbps, $client)';
@@ -59,7 +103,9 @@ AudioStream? pickAudioStream(Map<String, dynamic> player, AudioQuality q, {bool 
   pool.sort((a, b) => (a['bitrate'] as num? ?? 0).compareTo(b['bitrate'] as num? ?? 0));
   final Map f = switch (q) {
     AudioQuality.low => pool.first,
-    AudioQuality.high => bestAudioFormat(pool),
+    // Lossless tier: source jo sabse high de wahi (YouTube par asal
+    // lossless hota hi nahi — best lossy, label sach).
+    AudioQuality.high || AudioQuality.lossless => bestAudioFormat(pool),
     AudioQuality.normal => pool.lastWhere((f) => (f['bitrate'] as num? ?? 0) <= 140000, orElse: () => pool.first),
   };
   final url = f['url'] as String;
@@ -92,8 +138,16 @@ AudioStream? pickAudioStream(Map<String, dynamic> player, AudioQuality q, {bool 
 Map bestAudioFormat(List<Map> pool) {
   double score(Map f) {
     final b = (f['bitrate'] as num? ?? 0).toDouble();
-    final opus = (f['mimeType'] as String? ?? '').contains('opus');
-    return b * (opus ? 1.15 : 1.0);
+    final mime = (f['mimeType'] as String? ?? '').toLowerCase();
+    final opus = mime.contains('opus');
+    // Asal lossless format mile toh wahi sabse upar (bitrate jo bhi ho).
+    final lossless =
+        mime.contains('flac') || mime.contains('alac') || mime.contains('wav') || mime.contains('aiff');
+    // Sample rate tie-break: 48 kHz wala 44.1 se aage, bitrate ke
+    // andar hi (chhota bonus, asli bitrate farak ko nahi kaatta).
+    final rate = double.tryParse('${f['audioSampleRate'] ?? ''}') ?? 44100;
+    final rateBonus = (rate / 44100).clamp(1.0, 1.09);
+    return (lossless ? 10000000 : 0) + b * (opus ? 1.15 : 1.0) * rateBonus;
   }
 
   Map best = pool.first;
@@ -146,7 +200,7 @@ class StreamResolver {
     final capBitrate = switch (q) {
       AudioQuality.low => 100000,
       AudioQuality.normal => 170000,
-      AudioQuality.high => 1 << 30,
+      AudioQuality.high || AudioQuality.lossless => 1 << 30,
     };
     if (avoid.isEmpty &&
         c != null &&
@@ -155,7 +209,14 @@ class StreamResolver {
         !c.$3.expired &&
         // 50 kbps wala last-resort normal/high par cache se na baje:
         // behtar client ab jawab de sakta hai, re-resolve karo.
-        !(q != AudioQuality.low && c.$3.bitrate < lowBitrate)) return c.$3;
+        !(q != AudioQuality.low && c.$3.bitrate < lowBitrate) &&
+        // 4.0: adaptive start ka cached normal stream high/lossless
+        // earn hone ke baad na chipke — behtar stream ke liye
+        // re-resolve (sweep) karo jab cached 200 kbps se neeche ho.
+        !(q.index >= AudioQuality.high.index &&
+            c.$1.index < q.index &&
+            c.$3.bitrate < 200000 &&
+            !c.$3.lossless)) return c.$3;
     Object? lastError;
     final deadlineAt =
         DateTime.now().millisecondsSinceEpoch + resolveDeadline.inMilliseconds;
@@ -196,7 +257,7 @@ class StreamResolver {
           // Below 200 kbps, quickly ask the other clients and keep the
           // best (deadline-capped so a slow network still starts fast
           // on the stream already in hand).
-          if (q == AudioQuality.high && s.bitrate < 200000) {
+          if (q.index >= AudioQuality.high.index && s.bitrate < 200000 && !s.lossless) {
             var best = s;
             // Ask the other clients in parallel, not one by one: most
             // songs top out at 160, so a sequential sweep would delay

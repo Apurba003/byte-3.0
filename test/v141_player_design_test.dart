@@ -121,7 +121,9 @@ void main() {
     // it sits between the title and the progress bar
     final lyricY = tester.getCenter(find.byKey(const ValueKey('mini-lyric'))).dy;
     expect(lyricY, lessThan(tester.getTopLeft(find.byType(SeekBar)).dy));
-    expect(find.byType(MiniLyricFill), findsOneWidget);
+    // Line badalne ke 380ms switch mein purani+naayi dono MiniLyricFill
+    // tree mein hoti hain — exactly-one timing par nirbhar tha (flake).
+    expect(find.byType(MiniLyricFill), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('mini-lyric')));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 150));

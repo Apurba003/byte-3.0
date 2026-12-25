@@ -37,7 +37,7 @@ void main() {
     expect(p.current.value!.id, 'aaaaaaaaaa1');
     expect(p.playing, isTrue);
     final loads = fakeAudio.players.values.expand((x) => x.loads).toList();
-    expect(loads.first, contains('media.example/aaaaaaaaaa1/251'));
+    expect(loads.first, contains('media.example/aaaaaaaaaa1/140')); // 3.0.5: normal quality se shuru, stutter kam
     await until(() => p.current.value!.id == 'aaaaaaaaaa2');
     // the second song was preloaded on the other deck before the first ended
     expect(fakeAudio.players.values.where((x) => x.loads.any((u) => u.contains('aaaaaaaaaa2'))).length, 1);

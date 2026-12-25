@@ -72,11 +72,11 @@ void main() {
       expect(pickAudioStream(p, AudioQuality.high)!.itag, 1);
     });
 
-    test('settings default: wifi/mobile/download teeno Best', () {
+    test('settings default: wifi/mobile/download teeno Lossless tier (4.0)', () {
       final s = Settings();
-      expect(s.wifiQuality, AudioQuality.high);
-      expect(s.mobileQuality, AudioQuality.high);
-      expect(s.downloadQuality, AudioQuality.high);
+      expect(s.wifiQuality, AudioQuality.lossless);
+      expect(s.mobileQuality, AudioQuality.lossless);
+      expect(s.downloadQuality, AudioQuality.lossless);
     });
   });
 

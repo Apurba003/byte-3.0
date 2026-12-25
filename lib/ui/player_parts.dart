@@ -123,10 +123,11 @@ class ByteVolumeSlider extends StatefulWidget {
 }
 
 class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderStateMixin {
-  late final AnimationController _glide = AnimationController(vsync: this, duration: const Duration(milliseconds: 180));
-  late final AnimationController _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 140));
-  late double _shown = widget.value.value;
-  double _from = 0, _to = 0;
+  // 4.0.1: glide/press dono physics spring — beech mein volume badle
+  // toh velocity bani rehti hai, bar ruk ke dobara nahi chalta.
+  late final AnimationController _glide = AnimationController.unbounded(vsync: this, value: widget.value.value);
+  late final AnimationController _press = AnimationController.unbounded(vsync: this, value: 0);
+  double get _shown => _glide.value;
   bool _held = false;
   double _width = 1;
   double _grabOffset = 0;
@@ -140,8 +141,7 @@ class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderS
     super.initState();
     widget.value.addListener(_external);
     _glide.addListener(() {
-      final t = Curves.easeOutCubic.transform(_glide.value);
-      setState(() => _shown = _from + (_to - _from) * t);
+      if (mounted) setState(() {});
     });
   }
 
@@ -163,12 +163,10 @@ class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderS
   }
 
   void _external() {
-    if (_held) return; // the finger wins
+    if (_held || !mounted) return; // the finger wins
     final v = widget.value.value.clamp(0.0, 1.0);
     if ((v - _shown).abs() < 0.001) return;
-    _from = _shown;
-    _to = v;
-    _glide.forward(from: 0);
+    ByteMotion.springTo(_glide, v, spring: ByteMotion.springSnappy, reduce: ByteMotion.reduced(context));
   }
 
   double _valueAt(double dx) => ((dx - _grabOffset) / _width).clamp(0.0, 1.0);
@@ -177,7 +175,7 @@ class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderS
     _glide.stop();
     _held = true;
     widget.onDrag?.call(true);
-    _press.forward();
+    ByteMotion.springTo(_press, 1, spring: ByteMotion.springBouncy, reduce: ByteMotion.reduced(context));
     // Touching the thumb grabs it where it is (no jump); touching the bar
     // elsewhere jumps there, like the phone's own slider.
     final thumbX = _shown * _width;
@@ -190,19 +188,19 @@ class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderS
   void _end() {
     if (!_held) return;
     _held = false;
-    _press.reverse();
+    ByteMotion.springTo(_press, 0, spring: ByteMotion.springBouncy, reduce: ByteMotion.reduced(context));
     widget.onDrag?.call(false);
   }
 
   void _set(double v) {
     if ((v - _shown).abs() < 0.0005 && v != 0 && v != 1) return;
-    setState(() => _shown = v);
+    _glide.value = v; // ungli ke saath bina lag ke
     widget.onChanged(v);
   }
 
   void _nudge(double by) {
     final v = (_shown + by).clamp(0.0, 1.0);
-    setState(() => _shown = v);
+    ByteMotion.springTo(_glide, v, spring: ByteMotion.springSnappy, reduce: ByteMotion.reduced(context));
     widget.onChanged(v);
   }
 
@@ -237,7 +235,7 @@ class ByteVolumeSliderState extends State<ByteVolumeSlider> with TickerProviderS
               child: RepaintBoundary(
                 child: AnimatedBuilder(
                   animation: _press,
-                  builder: (context, _) => CustomPaint(painter: _VolumePainter(_shown, Curves.easeOut.transform(_press.value))),
+                  builder: (context, _) => CustomPaint(painter: _VolumePainter(_shown.clamp(0.0, 1.0), _press.value.clamp(0.0, 1.15))),
                 ),
               ),
             ),

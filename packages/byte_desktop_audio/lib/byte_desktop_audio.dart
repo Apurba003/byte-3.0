@@ -113,9 +113,9 @@ class ByteDesktopAudio extends JustAudioPlatform {
   /// 3.0.1: Audio Lab Loudness on Windows. The bundled player has no
   /// limiter/compressor filters (a chain silences the song), so the boost
   /// is the player's own volume above 100%: mpv volume-max is raised to
-  /// 200 and the requested volume is multiplied by the boost. Capped at
-  /// +6 dB; normalisation already turns loud songs down, so peaks stay
-  /// controlled. 0 = untouched.
+  /// 200 and the requested volume is multiplied by the boost. Boost
+  /// capped at +8 dB aur asal volume +3 dB ceiling (141) se upar kabhi
+  /// nahi (4.0 headroom-aware, boostedVolume dekho). 0 = untouched.
   static double loudnessBoostDb = 0;
 
   /// 3.0.2: the bass that rides the loudness boost (proportional low
@@ -132,18 +132,27 @@ class ByteDesktopAudio extends JustAudioPlatform {
 
   /// Player volume (0..200) for a just_audio [volume] (0..1) with the
   /// current loudness boost. Pure, unit-tested.
+  /// Windows volume ceiling: reference-level gaana (volume 1) +3 dB
+  /// se upar kabhi nahi — limiter nahi hai, yahi clipping guard hai.
+  static const volumeCeiling = 141.3;
+
   @visibleForTesting
   static double boostedVolume(double volume, [double? boostDb]) {
-    // 3.0.3 (Apu: speaker par gaane phat ke aate hain): Windows par
-    // limiter nahi hai, isliye effective boost +3 dB par cap hai
-    // (volume 141) — yahi clipping guard hai waha.
-    final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 3.0);
-    return (volume.clamp(0.0, 1.0) * 100 * math.pow(10, db / 20)).clamp(0.0, 200.0).toDouble();
+    // 3.0.3 (Apu: speaker par gaane phat ke aate hain): ceiling 141.
+    // 4.0 (Apu: loud kam): pehle boost hi +3 par kat jata tha, toh
+    // normalisation se neeche aaya loud gaana (volume 0.5) boost ke
+    // baad bhi 71 par rukta tha — dheema. Ab guard asal volume par
+    // hai: gaane ke paas jitna headroom hai utna poora boost mile
+    // (0.5 +6 dB = 100, reference level), par ceiling 141 kabhi
+    // paar nahi — peak guard waisa hi strong.
+    final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 8.0);
+    final v = volume.clamp(0.0, 1.0) * 100 * math.pow(10, db / 20);
+    return v.clamp(0.0, volumeCeiling).toDouble();
   }
 
   /// Set the loudness boost on every live player now (and new ones).
   static Future<void> setLoudnessBoostDb(double db) async {
-    final v = db.clamp(0.0, 6.0).toDouble();
+    final v = db.clamp(0.0, 8.0).toDouble();
     if (v == loudnessBoostDb) return;
     loudnessBoostDb = v;
     for (final p in _live.toList()) {

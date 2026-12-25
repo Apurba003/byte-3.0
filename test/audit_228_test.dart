@@ -157,7 +157,13 @@ void main() {
         start = int.parse(range.split('=')[1].split('-')[0]);
         req.response.statusCode = 206;
       }
-      req.response.add(data.sublist(start));
+      // 4.0: pieces mein, jaise asal network (ek bada chunk aaye toh
+      // aggregate throttle ke paas rokne ko agla read nahi hota).
+      for (var i = start; i < data.length; i += 16 * 1024) {
+        req.response.add(data.sublist(i, i + 16 * 1024 > data.length ? data.length : i + 16 * 1024));
+        await req.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       await req.response.close();
     });
     addTearDown(() async {
@@ -166,6 +172,7 @@ void main() {
     });
     final out = File('${Directory.systemTemp.path}/byte228_${DateTime.now().microsecondsSinceEpoch}.bin');
     addTearDown(() => out.delete().catchError((_) => out));
+    BackgroundFetchBudget.resetForTest();
     final sw = Stopwatch()..start();
     await HttpOverrides.runWithHttpOverrides(
       () => fetchToFile(Uri.parse('http://127.0.0.1:${server.port}/song'), out, data.length, null, (_) {},

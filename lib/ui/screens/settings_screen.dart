@@ -33,12 +33,16 @@ String qualityLabel(AudioQuality q) => switch (q) {
   AudioQuality.low => 'Data saver',
   AudioQuality.normal => 'Normal',
   AudioQuality.high => 'Best',
+  AudioQuality.lossless => 'Lossless',
 };
 
 String qualityDetail(AudioQuality q) => switch (q) {
   AudioQuality.low => 'About 50–70 kbps · about 30 MB an hour',
-  AudioQuality.normal => 'About 128 kbps · about 58 MB an hour',
-  AudioQuality.high => 'Default. The highest the song has: Opus about 160 kbps (AAC 128 on iPhone) · about 70 MB an hour',
+  AudioQuality.normal => 'About 128–160 kbps · about 58 MB an hour',
+  AudioQuality.high => 'The highest lossy stream: catalogue AAC 320 kbps, Opus up to about 256 kbps · about 110 MB an hour',
+  // Sach label: online catalogue/YouTube lossless dete hi nahi.
+  AudioQuality.lossless =>
+    'Default. Real lossless (FLAC/ALAC) where the source has it — your files, server or addons. Online it fetches the highest stream there is (AAC 320 / best Opus, lossy) and labels it honestly. Starts lower and earns up as playback stays smooth, so songs don\'t stutter.',
 };
 
 /// One searchable settings row: where it lives and how to open it.
@@ -281,7 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),
                 child: Text(
-                  'Online streams are lossy (AAC / Opus). Lossless, Hi-Res and spatial surround only appear for songs from your own files, server or addons that really have them.',
+                  'Online streams are lossy (AAC / Opus) — the Lossless setting fetches the highest one there is and labels it honestly. Real Lossless / Hi-Res only appears for songs from your own files, server or addons that really have it.',
                   style: BT.sub.copyWith(color: p.secondary),
                 ),
               ),

@@ -116,11 +116,18 @@ class Artwork extends StatelessWidget {
                 fit: StackFit.passthrough,
                 children: [
                   waiting,
+                  // 4.0.1: web (iPhone) par bhi fade + halka zoom settle,
+                  // pehle duration 0 tha isliye cover achanak pop hota tha.
                   AnimatedOpacity(
                     opacity: frame == null ? 0 : 1,
-                    duration: Duration(milliseconds: kIsWeb ? 0 : 280),
-                    curve: Curves.easeOut,
-                    child: child,
+                    duration: ByteMotion.dur(context, ByteMotion.content),
+                    curve: ByteMotion.fade,
+                    child: AnimatedScale(
+                      scale: frame == null && !ByteMotion.reduced(context) ? 1.04 : 1,
+                      duration: ByteMotion.dur(context, ByteMotion.content),
+                      curve: ByteMotion.gentle,
+                      child: child,
+                    ),
                   ),
                 ],
               );
@@ -252,13 +259,19 @@ class _SongTileState extends State<SongTile> {
                 alignment: Alignment.center,
                 children: [
                   Artwork(item.thumb, size: artSize, radius: 6),
-                  if (isCur)
-                    Container(
-                      width: artSize,
-                      height: artSize,
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.42), borderRadius: BorderRadius.circular(6)),
-                      child: const Icon(Icons.graphic_eq_rounded, color: Colors.white),
-                    ),
+                  AnimatedSwitcher(
+                    duration: ByteMotion.dur(context, ByteMotion.content),
+                    transitionBuilder: ByteMotion.contentSwitch,
+                    child: isCur
+                        ? Container(
+                            key: const ValueKey('playing'),
+                            width: artSize,
+                            height: artSize,
+                            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.42), borderRadius: BorderRadius.circular(6)),
+                            child: const Icon(Icons.graphic_eq_rounded, color: Colors.white),
+                          )
+                        : SizedBox(key: const ValueKey('idle'), width: artSize, height: artSize),
+                  ),
                 ],
               );
         final sub = [
@@ -307,7 +320,10 @@ class _SongTileState extends State<SongTile> {
   Widget _tile(BuildContext context, BytePalette p, Widget leading, bool isCur, String sub) {
     {
       {
-        return InkWell(
+        // 4.0.1: har song row par press spring (pehle sirf cards par tha)
+        return PressScale(
+          scale: 0.985,
+          child: InkWell(
           onTap: onTap,
           onLongPress: () => showItemMenu(context, item),
           child: Padding(
@@ -321,11 +337,11 @@ class _SongTileState extends State<SongTile> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      AnimatedDefaultTextStyle(
+                        duration: ByteMotion.dur(context, ByteMotion.content),
+                        curve: ByteMotion.fade,
                         style: TextStyle(fontSize: dense ? 16 : 17, letterSpacing: -0.2, color: isCur ? p.accent : p.label),
+                        child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       const SizedBox(height: 2),
                       Row(
@@ -364,6 +380,7 @@ class _SongTileState extends State<SongTile> {
                   ),
               ],
             ),
+          ),
           ),
         );
       }
@@ -423,6 +440,7 @@ class ItemCard extends StatelessWidget {
               children: [
                 Hero(
                   tag: _tag,
+                  createRectTween: ByteMotion.heroRect,
                   child: wide
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(10),
@@ -822,7 +840,9 @@ class ItemRow extends StatelessWidget {
       ItemKind.song => 'Song',
     };
     final sub = (item.subtitle ?? item.line2).trim();
-    return InkWell(
+    return PressScale(
+      scale: 0.985,
+      child: InkWell(
       onTap: onTap ?? () => openItem(context, item),
       onLongPress: item.id.startsWith('local:') ? null : () => showItemMenu(context, item),
       child: Padding(
@@ -858,6 +878,7 @@ class ItemRow extends StatelessWidget {
                 ),
           ],
         ),
+      ),
       ),
     );
   }

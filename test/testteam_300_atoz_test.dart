@@ -12,10 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Byte 3.0 brand', () {
-    test('naam, credit aur version 4.0.0', () {
+    test('naam, credit aur version 4.0.1', () {
       expect(Brand.appName, 'Byte');
       expect(Brand.owner, 'Apurba Laskar');
-      expect(Brand.version, '4.0.0');
+      expect(Brand.version, '4.0.1');
     });
   });
 
@@ -86,7 +86,7 @@ void main() {
   group('loud sound parity', () {
     test('loud modes: gentle < punchy < night < max boost, comp hamesha 0..1', () {
       final boosts = [for (final m in LoudMode.values) loudModes[m]!.boost];
-      expect(boosts, [2, 6, 5, 8]); // 3.0.7 Punchy +6
+      expect(boosts, [2, 6, 5, 9]); // 3.0.7 Punchy +6, 4.0 Max +9 max-safe limiter guard
       for (final m in LoudMode.values) {
         expect(loudModes[m]!.comp, inInclusiveRange(0, 1));
       }
@@ -101,7 +101,7 @@ void main() {
       final after = lab.nativeConfig();
       expect(after['mbcOn'], isTrue);
       expect(after['limiterOn'], isTrue, reason: 'loud kabhi clip na kare');
-      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(8, 0.01));
+      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(9, 0.01), reason: '4.0 Max +9 dB limiter guard ke saath');
       expect(after['threshold'] as num, lessThan(before['threshold'] as num));
     });
 
@@ -110,10 +110,10 @@ void main() {
       expect(SoundCaps.android.eq, isTrue);
       expect(SoundCaps.ios.eq, isTrue);
       expect(SoundCaps.desktop.eq, isTrue);
-      // Loudness: Android + desktop par hai, iPhone par NAHI.
+      // Loudness: sab platform par hai (4.0 iPhone tap limiter ke saath).
       expect(SoundCaps.android.loudness, isTrue);
       expect(SoundCaps.desktop.loudness, isTrue);
-      expect(SoundCaps.ios.loudness, isFalse, reason: 'iPhone loudness gap — checklist mein flag');
+      expect(SoundCaps.ios.loudness, isTrue, reason: '4.0 iPhone loudness tap mein asal');
       // Web (iPhone browser) par EQ WebAudio graph se chalta hai (3.0).
       expect(SoundCaps.web.eq, isTrue);
       expect(SoundCaps.web.loudness, isTrue, reason: '3.0.2 web loudness+bass graph mein');

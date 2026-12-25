@@ -109,7 +109,11 @@ import WebKit
         let on = (args["enabled"] as? Bool) ?? false
         let freqs = ((args["freqs"] as? [Double]) ?? []).map { NSNumber(value: $0) }
         let gains = ((args["gains"] as? [Double]) ?? []).map { NSNumber(value: $0) }
-        ByteEQ.setEnabled(on, frequencies: freqs, gains: gains)
+        // 4.0 loudness (Audio Lab): boost/preamp sirf lab bhejta hai;
+        // classic EQ call mein nahi hote toh purana boost bana rehta hai.
+        let boostDb = (args["boostDb"] as? Double).map { NSNumber(value: $0) }
+        let preampDb = (args["preampDb"] as? Double).map { NSNumber(value: $0) }
+        ByteEQ.setEnabled(on, frequencies: freqs, gains: gains, boostDb: boostDb, preampDb: preampDb)
         result(true)
       }
     }

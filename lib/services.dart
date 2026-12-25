@@ -225,6 +225,7 @@ class Services {
   Future<void> wireSources() async {
     AudioRouteInfo.ownerName = () => settings.djName;
     addons.preferAtmos = () => settings.dolbyAtmos && route.info.atmos;
+    addons.quality = () => settings.wifiQuality; // 4.0 lossless tier addon se maango
     matchToleranceSec = settings.trackLengthTolerance;
     settings.addListener(() => matchToleranceSec = settings.trackLengthTolerance);
     route.addListener(applyUsbMixer);

@@ -208,7 +208,7 @@ void main() {
     test('a guest is told what his device skips of the host\'s sound', () {
       final host = {...mySound(), 'semis': -2.0, 'xfOn': true};
       expect(SoundCaps.android.skippedIn(host), isEmpty);
-      expect(SoundCaps.ios.skippedIn(host), ['reverb', 'loudness', 'crossfeed', 'spatial audio', 'pitch']); // 4.0 spatial default Wide
+      expect(SoundCaps.ios.skippedIn(host), ['reverb', 'crossfeed', 'pitch']); // 4.0 iPhone loudness asal hai; spatial host ne chhua nahi (audit_404)
       expect(SoundCaps.web.skippedIn(host), ['reverb', 'balance', 'pitch']); // 4.0 web crossfeed graph mein asal hai
       expect(SoundCaps.desktop.skippedIn(host), isEmpty);
     });
@@ -241,6 +241,11 @@ void main() {
       var restored = false;
       IosSoundBackend.restoreClassic = () => restored = true;
       lab.eqOn = false;
+      await b.apply(lab, lab.nativeConfig());
+      // 4.0: loudness on hai toh tap boost+bass ke liye chalta rahega.
+      expect(b.lastEq!['enabled'], isTrue);
+      expect(b.lastEq!['boostDb'], greaterThan(0));
+      lab.loudOn = false;
       await b.apply(lab, lab.nativeConfig());
       expect(b.lastEq!['enabled'], isFalse);
       expect(restored, isTrue, reason: 'the classic equalizer gets the tap back');

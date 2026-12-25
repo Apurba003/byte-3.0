@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../data/account.dart';
 import '../data/cloud_sync.dart' show SyncState;
 import '../services.dart';
+import 'motion.dart';
 import 'screens/login_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sync_screen.dart' show SyncScreen, SyncStart;
@@ -155,16 +156,22 @@ Future<void> showAccountSwitcher(BuildContext context) {
     barrierDismissible: true,
     barrierLabel: 'Close',
     barrierColor: Colors.black.withValues(alpha: 0.18),
-    transitionDuration: const Duration(milliseconds: 260),
+    // 4.0.1: poori screen ka animated backdrop blur sabse mehenga tha;
+    // ab sirf spring scale/fade (glass card ka apna blur ek hi hai).
+    transitionDuration: ByteMotion.reduced(context) ? Duration.zero : ByteMotion.dialog,
     pageBuilder: (ctx, _, _) => const _Switcher(),
     transitionBuilder: (ctx, a, _, child) {
-      final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
-      return BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 6 * a.value, sigmaY: 6 * a.value),
-        child: FadeTransition(
-          opacity: c,
-          child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(c), alignment: Alignment.topRight, child: child),
-        ),
+      if (ByteMotion.reduced(ctx)) return child;
+      return AnimatedBuilder(
+        animation: a,
+        child: child,
+        builder: (context, child) {
+          final t = ByteMotion.bouncy.transform(a.value.clamp(0.0, 1.0));
+          return Opacity(
+            opacity: ByteMotion.fade.transform(a.value.clamp(0.0, 1.0)).clamp(0.0, 1.0),
+            child: Transform.scale(scale: 0.94 + 0.06 * t, alignment: Alignment.topRight, child: child),
+          );
+        },
       );
     },
   );

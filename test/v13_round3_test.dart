@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:byte/app.dart';
 import 'package:byte/services.dart';
 import 'package:byte/ui/glass.dart';
+import 'package:byte/ui/motion.dart';
 import 'package:byte/ui/nav.dart';
 import 'package:byte/ui/now_playing.dart' show SeekBar;
 import 'package:byte/ui/screens/settings_screen.dart';
@@ -197,10 +198,10 @@ void main() {
       await settle(t);
       // Home scrolled: the glass top bar fades in
       final bar = find.byKey(const ValueKey('tab-glass-bar'));
-      expect(t.widget<AnimatedOpacity>(bar.first).opacity, 0);
+      expect(t.widget<FadeInOut>(bar.first).visible, isFalse); // 4.0.1: 0 par glass tree se bahar
       await t.drag(find.byType(Scrollable).first, const Offset(0, -300), warnIfMissed: false);
       await settle(t);
-      expect(t.widget<AnimatedOpacity>(bar.first).opacity, 1);
+      expect(t.widget<FadeInOut>(bar.first).visible, isTrue);
       ShellState.current!.select(3);
       await settle(t);
       expect(find.byKey(const ValueKey('glass-search')), findsOneWidget);

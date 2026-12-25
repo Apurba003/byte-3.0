@@ -170,7 +170,7 @@ void main() {
       if (!e.path.endsWith('.dart')) continue;
       final s = e.readAsStringSync();
       byteDialogs += 'showByteDialog<'.allMatches(s).length;
-      if (e.path.endsWith('lib/ui/motion.dart')) continue;
+      if (e.path.replaceAll('\\', '/').endsWith('lib/ui/motion.dart')) continue; // Windows path separator
       expect(s, isNot(contains('showDialog<')), reason: '${e.path} direct showDialog na kare');
     }
     expect(byteDialogs, greaterThanOrEqualTo(13)); // 12 + glass confirm

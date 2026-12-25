@@ -10,10 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 // 4.0.0 (Apu): Auris jaisi smooth spring animation — original code se,
 // ek central motion system jo poori UI use kare.
 void main() {
-  test('version 4.0.0 hai, pubspec 4.0.0+400', () {
-    expect(Brand.version, '4.0.0');
+  test('version 4.0.1 hai, pubspec 4.0.1+401', () {
+    expect(Brand.version, '4.0.1');
     expect(Brand.owner, 'Apurba Laskar');
-    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 4.0.0+400'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 4.0.1+401'));
   });
 
   test('spring curves asli spring jaise hain: bouncy overshoot, gentle nahi', () {
@@ -122,15 +122,16 @@ void main() {
         ),
       ),
     );
-    double scale() => t.widget<AnimatedScale>(find.byType(AnimatedScale)).scale;
+    // 4.0.1: press physics spring (SpringScale) hai, implicit AnimatedScale nahi.
+    double scale() => t.widget<Transform>(find.descendant(of: find.byType(SpringScale), matching: find.byType(Transform))).transform.storage[0];
     expect(scale(), 1.0);
     final g = await t.startGesture(t.getCenter(find.text('dabao')));
     await t.pump();
+    await t.pump(const Duration(milliseconds: 120));
     expect(scale(), lessThan(1.0));
     await g.up();
-    await t.pump();
-    expect(scale(), 1.0);
-    expect(t.widget<AnimatedScale>(find.byType(AnimatedScale)).curve, ByteMotion.bouncy);
+    await t.pumpAndSettle();
+    expect(scale(), closeTo(1.0, 0.01));
     // Reduce: press par bhi scale 1 hi rahe.
     await t.pumpWidget(
       MaterialApp(
@@ -148,8 +149,9 @@ void main() {
       ),
     );
     final g2 = await t.startGesture(t.getCenter(find.text('dabao')));
-    await t.pump();
-    expect(scale(), 1.0);
+    await t.pump(const Duration(milliseconds: 120));
+    // Reduce: koi Transform scale layer hi nahi.
+    expect(find.descendant(of: find.byType(SpringScale), matching: find.byType(Transform)), findsNothing);
     await g2.up();
   });
 

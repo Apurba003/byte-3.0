@@ -151,12 +151,12 @@ void main() {
     final o = g.offer!;
     // Host ne spatial kabhi chhua nahi (spMode nahi): guest ka apna
     // spatial rehta hai, isliye skipped mein spatial nahi (audit_404).
-    expect(o.skipped, ['reverb', 'loudness', 'crossfeed', 'pitch']);
-    expect(o.skippedLine('on iPhone'), "Reverb, loudness, crossfeed and pitch can't play on iPhone; the rest will.");
+    expect(o.skipped, ['reverb', 'crossfeed', 'pitch']); // 4.0 iPhone loudness asal hai
+    expect(o.skippedLine('on iPhone'), "Reverb, crossfeed and pitch can't play on iPhone; the rest will.");
     await g.accept();
     expect(lab.eqOn, isTrue);
     expect(lab.balance, -0.25);
-    expect(g.skippedNow, ['reverb', 'loudness', 'crossfeed', 'pitch']);
+    expect(g.skippedNow, ['reverb', 'crossfeed', 'pitch']);
   });
 
   test('older apps: a guest without this feature ignores the message; an old host (no name) still works', () async {

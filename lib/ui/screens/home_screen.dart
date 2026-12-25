@@ -282,6 +282,7 @@ class _PickCardState extends State<PickCard> {
                 right: 0,
                 child: Hero(
                   tag: tag,
+                  createRectTween: ByteMotion.heroRect,
                   child: Artwork(it.thumbAt(544), size: c.maxWidth, radius: 0),
                 ),
               ),

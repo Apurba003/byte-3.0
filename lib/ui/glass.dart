@@ -158,33 +158,118 @@ Listenable glassListenable() {
   }
 }
 
-/// The frosted backdrop itself. When [sigma] changes (the perf watchdog
-/// lightening the glass, the setting toggling) the blur eases to the new
-/// strength over ~300 ms instead of snapping, and at 0 the filter leaves
-/// the tree entirely (solid = no backdrop cost at all). The child is
-/// built once and passed through, so only the filter layer repaints
-/// during the ease.
-class AnimatedGlassBlur extends StatelessWidget {
+/// Blur budget (4.0.1): live BackdropFilter sabse mehenga layer hai,
+/// khaas kar jab surface hil raha ho ya content uske neeche scroll ho
+/// raha ho. Isliye: sigma par cap, chhoti surfaces lite (bina blur),
+/// aur hilti hui surface (bar fold, sheet slide, dialog pop) par blur
+/// bilkul band — near-solid tint wahi look rakhta hai, settle hote hi
+/// blur naram tareeke se wapas aata hai.
+class GlassBudget {
+  GlassBudget._();
+
+  /// Kisi bhi live blur ka zyada se zyada sigma. Near-solid tints ke
+  /// peeche 18 aur 30 ek jaise dikhte hain, kharcha nahi.
+  static const double maxSigma = 18;
+
+  /// Full-width header bar (scroll ke neeche) ka sigma.
+  static const double headerSigma = 10;
+
+  static double cap(double sigma) => sigma.clamp(0, maxSigma);
+}
+
+/// Route abhi khul/band ho raha hai kya (sheet slide, dialog pop).
+/// Us dauraan glass ka live blur band rakho — hilti badi surface ke
+/// peeche har frame blur hi sabse bada jank tha.
+bool routeMoving(BuildContext context) {
+  final a = ModalRoute.of(context)?.animation;
+  return a != null &&
+      a.status != AnimationStatus.completed &&
+      a.status != AnimationStatus.dismissed;
+}
+
+/// The frosted backdrop itself. Sigma badhe toh ~300 ms mein naram
+/// tareeke se badhta hai (settle ke baad blur wapas), lekin sigma
+/// ghate (surface hilna shuru, perf watchdog) toh turant girta hai —
+/// blur ko animate karna khud har frame ka kharcha hai. 0 par filter
+/// tree se hi gayab (solid = koi backdrop kharcha nahi).
+class AnimatedGlassBlur extends StatefulWidget {
   final double sigma;
   final Widget child;
-  const AnimatedGlassBlur({super.key, required this.sigma, required this.child});
+  const AnimatedGlassBlur({
+    super.key,
+    required this.sigma,
+    required this.child,
+  });
+  @override
+  State<AnimatedGlassBlur> createState() => _AnimatedGlassBlurState();
+}
+
+class _AnimatedGlassBlurState extends State<AnimatedGlassBlur>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: ByteMotion.content,
+  );
+  double _from = 0;
+  double _to = 0;
+  bool _init = false;
+
+  bool get _reduce {
+    var r = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    try {
+      r = r || Services.i.settings.reduceMotion;
+    } catch (_) {}
+    return r;
+  }
+
+  double get _target => GlassBudget.cap(widget.sigma);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_init) return;
+    _init = true;
+    _from = _to = _target;
+    _c.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedGlassBlur old) {
+    super.didUpdateWidget(old);
+    final t = _target;
+    if (t == _to) return;
+    final shown = _from + (_to - _from) * ByteMotion.fade.transform(_c.value);
+    if (_reduce || t < shown) {
+      // Girna turant: hilti surface par ek frame bhi live blur nahi.
+      _c.stop();
+      _from = _to = t;
+      _c.value = 1;
+    } else {
+      _from = shown;
+      _to = t;
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    var reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    try {
-      reduce = reduce || Services.i.settings.reduceMotion;
-    } catch (_) {}
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: sigma),
-      duration: reduce ? Duration.zero : ByteMotion.content,
-      curve: ByteMotion.fade,
-      builder: (context, s, child) => s < 0.1
-          ? child!
-          : BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: s, sigmaY: s),
-              child: child,
-            ),
-      child: child,
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final s = _from + (_to - _from) * ByteMotion.fade.transform(_c.value);
+        if (s < 0.1) return child!;
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: s, sigmaY: s),
+          child: child,
+        );
+      },
     );
   }
 }
@@ -250,6 +335,10 @@ class LiquidGlass extends StatelessWidget {
   /// NO BackdropFilter. Dozens of blurred buttons on a list screen was
   /// the web/Windows jank; big surfaces keep the real frosted blur.
   final bool lite;
+
+  /// Surface hil raha hai (bar fold ho raha hai): live blur band,
+  /// sirf tint/sheen/edge — settle par blur wapas ease-in hoga.
+  final bool moving;
   const LiquidGlass({
     super.key,
     required this.child,
@@ -261,6 +350,7 @@ class LiquidGlass extends StatelessWidget {
     this.blur,
     this.material = true,
     this.lite = false,
+    this.moving = false,
   });
 
   static Color baseTint({required bool dark, required bool strong, required int level}) {
@@ -276,14 +366,14 @@ class LiquidGlass extends StatelessWidget {
       builder: (context, _) {
         final level = glassLevel();
         final isDark = dark ?? Theme.of(context).brightness == Brightness.dark;
-        final base = baseTint(dark: isDark, strong: strong, level: level);
+        final base = baseTint(dark: isDark, strong: strong || lite || moving, level: level);
         final color = tint == null
             ? base
             : (level == 0 ? Color.alphaBlend(tint!.withValues(alpha: 1), base) : Color.alphaBlend(tint!, base));
         // Lite sigma, same frosted look: behind these near-solid tints a
         // 30+ sigma and an 18-22 sigma read identically, but the bigger
         // blur is the expensive part on web / Windows GPUs.
-        final sigma = (level == 0 || lite) ? 0.0 : (blur ?? (strong ? 22.0 : 18.0)) * (level == 1 ? 0.3 : 1.0);
+        final sigma = (level == 0 || lite || moving) ? 0.0 : GlassBudget.cap(blur ?? (strong ? 18.0 : 16.0)) * (level == 1 ? 0.3 : 1.0);
         Widget body = DecoratedBox(
           decoration: BoxDecoration(color: color, borderRadius: radius),
           child: DecoratedBox(
@@ -362,6 +452,7 @@ class GlassCircleButton extends StatelessWidget {
         child: LiquidGlass(
           radius: BorderRadius.circular(size / 2),
           dark: dark,
+          lite: true, // chhota button: live blur budget se bahar
           child: SizedBox(
             width: size,
             height: size,
@@ -430,12 +521,15 @@ class GlassSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = this.dark ?? Theme.of(context).brightness == Brightness.dark;
-    return LiquidGlass(
+    return AnimatedBuilder(
+      animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
+      builder: (context, _) => LiquidGlass(
       key: const ValueKey('glass-sheet'),
       radius: const BorderRadius.vertical(top: Radius.circular(26)),
       strong: true,
       dark: dark,
       tint: tint,
+      moving: routeMoving(context),
       child: Stack(
         children: [
           Padding(
@@ -459,6 +553,7 @@ class GlassSheetFrame extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -494,7 +589,10 @@ class GlassDialogShell extends StatelessWidget {
     elevation: 0,
     shadowColor: Colors.transparent,
     insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-    child: LiquidGlass(radius: BorderRadius.circular(radius), strong: true, dark: dark, shadow: true, child: child),
+    child: AnimatedBuilder(
+      animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
+      builder: (context, _) => LiquidGlass(radius: BorderRadius.circular(radius), strong: true, dark: dark, shadow: true, moving: routeMoving(context), child: child),
+    ),
   );
 }
 
@@ -519,12 +617,15 @@ class GlassDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: LiquidGlass(
+        child: AnimatedBuilder(
+          animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
+          builder: (context, _) => LiquidGlass(
           key: const ValueKey('glass-dialog'),
           radius: BorderRadius.circular(28),
           strong: true,
           dark: dark,
           shadow: true,
+          moving: routeMoving(context),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 14, 10),
             child: Column(
@@ -557,6 +658,7 @@ class GlassDialog extends StatelessWidget {
               ],
             ),
           ),
+          ),
         ),
       ),
     );
@@ -577,6 +679,7 @@ class GlassToast extends StatelessWidget {
       radius: BorderRadius.circular(18),
       strong: true,
       shadow: true,
+      lite: true, // snackbar slide hota hai: hilti surface par live blur nahi
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         child: action == null

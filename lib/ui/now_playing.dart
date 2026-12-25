@@ -710,7 +710,7 @@ class _ModeHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(lyrics ? 24 : 20, 4, lyrics ? 16 : 12, 4),
       child: Row(
         children: [
-          Hero(tag: 'np-art', child: Artwork(item.thumbAt(226), size: art, radius: lyrics ? 6 : 8)),
+          Hero(tag: 'np-art', createRectTween: ByteMotion.heroRect, child: Artwork(item.thumbAt(226), size: art, radius: lyrics ? 6 : 8)),
           SizedBox(width: lyrics ? 11 : 12),
           Expanded(
             child: Column(
@@ -756,13 +756,17 @@ class _RoundBtn extends StatelessWidget {
     child: Semantics(
       button: true,
       label: tooltip,
-      child: InkResponse(
-        onTap: onTap,
-        radius: 22,
-        child: LiquidGlass(
-          radius: BorderRadius.circular(18),
-          dark: true,
-          child: SizedBox(width: 36, height: 36, child: Icon(icon, size: 20, color: Colors.white)),
+      child: PressScale(
+        scale: 0.9,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 22,
+          child: LiquidGlass(
+            radius: BorderRadius.circular(18),
+            dark: true,
+            lite: true, // chhota button: live blur budget se bahar
+            child: SizedBox(width: 36, height: 36, child: Icon(icon, size: 20, color: Colors.white)),
+          ),
         ),
       ),
     ),
@@ -920,11 +924,15 @@ class _SongArt extends StatelessWidget {
                 curve: ByteMotion.snappy,
                 child: Hero(
                   tag: 'np-art',
+                  createRectTween: ByteMotion.heroRect,
                   child: AnimatedSwitcher(
                     duration: ByteMotion.dur(context, ByteMotion.art),
                     transitionBuilder: ByteMotion.artSwitch,
-                    child: Container(
+                    child: AnimatedContainer(
                       key: ValueKey('${item.id}$full'),
+                      // Shadow bhi scale ke saath naram badle, jump nahi
+                      duration: ByteMotion.dur(context, ByteMotion.art),
+                      curve: ByteMotion.snappy,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(full ? 0 : 14),
                         boxShadow: full
@@ -1219,13 +1227,17 @@ class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateM
               toggled: liked,
               label: label,
               excludeSemantics: true,
-              child: InkResponse(
-                radius: 22,
-                onTap: _tap,
-                child: LiquidGlass(
-                  radius: BorderRadius.circular(18),
-                  dark: true,
-                  child: SizedBox(width: 36, height: 36, child: Center(child: heart)),
+              child: PressScale(
+                scale: 0.9,
+                child: InkResponse(
+                  radius: 22,
+                  onTap: _tap,
+                  child: LiquidGlass(
+                    radius: BorderRadius.circular(18),
+                    dark: true,
+                    lite: true,
+                    child: SizedBox(width: 36, height: 36, child: Center(child: heart)),
+                  ),
                 ),
               ),
             ),
@@ -1352,20 +1364,92 @@ class SeekBar extends StatefulWidget {
   State<SeekBar> createState() => _SeekBarState();
 }
 
-class _SeekBarState extends State<SeekBar> {
-  Timer? _t;
+class _SeekBarState extends State<SeekBar> with SingleTickerProviderStateMixin {
+  // 4.0.1: pehle 250 ms timer se bar 4x/second kudta tha. Ab bajte hue
+  // har frame clock se interpolate hota hai (SeekSmoother), drag
+  // chhodne par asal position tak naram settle — snap-back nahi.
+  // Ruka gaana: ticker band, koi frame kharcha nahi. Reduce animation
+  // par 250 ms steps (progress jaankari hai, sajawat nahi).
+  final _smooth = SeekSmoother();
+  late final _ticker = createTicker(_tick);
+  Timer? _stepTimer;
+  StreamSubscription<PlaybackState>? _sub;
+  Duration _last = Duration.zero;
   double? _drag;
+  double _shown = 0;
+  bool _reduceMq = false;
+  bool _disposed = false;
+
   @override
   void initState() {
     super.initState();
-    _t = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (mounted && _drag == null) setState(() {});
-    });
+    _shown = Services.i.player.clock.nowMs.toDouble();
+    _smooth.dragTo(_shown);
+    _sub = Services.i.player.playbackState.listen((_) => _sync());
+    Services.i.player.current.addListener(_onSong);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // MediaQuery initState mein nahi padh sakte; yahan cache karo.
+    _reduceMq = ByteMotion.reduced(context);
+    _sync();
+  }
+
+  void _onSong() {
+    _smooth.reset();
+    _sync();
+  }
+
+  bool get _reduce => _reduceMq || Services.i.settings.reduceMotion;
+
+  void _sync() {
+    if (!mounted || _disposed) return;
+    if (Services.i.player.playing && !_reduce && _drag == null) {
+      _stepTimer?.cancel();
+      _stepTimer = null;
+      if (!_ticker.isActive) {
+        _last = Duration.zero;
+        _ticker.start();
+      }
+    } else {
+      if (_ticker.isActive) _ticker.stop();
+      _stepTimer ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _update(250),
+      );
+      _update(250);
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = _last == Duration.zero
+        ? 16.0
+        : (elapsed - _last).inMicroseconds / 1000;
+    _last = elapsed;
+    _update(dt);
+    if (!Services.i.player.playing) _sync();
+  }
+
+  void _update(double dtMs) {
+    if (!mounted || _drag != null) return;
+    final p = Services.i.player;
+    final shown = _smooth.step(
+      targetMs: p.clock.nowMs.toDouble(),
+      dtMs: dtMs,
+      playing: p.playing,
+    );
+    if ((shown - _shown).abs() > 0.5) setState(() => _shown = shown);
   }
 
   @override
   void dispose() {
-    _t?.cancel();
+    _disposed = true;
+    _ticker.dispose();
+    _stepTimer?.cancel();
+    _sub?.cancel();
+    Services.i.player.current.removeListener(_onSong);
     super.dispose();
   }
 
@@ -1373,58 +1457,106 @@ class _SeekBarState extends State<SeekBar> {
   Widget build(BuildContext context) {
     final p = Services.i.player;
     final dur = (p.duration?.inMilliseconds ?? 0).toDouble();
-    final pos = (_drag ?? p.clock.nowMs.toDouble()).clamp(0.0, dur <= 0 ? 0.0 : dur);
-    final buffered = p.bufferedPosition.inMilliseconds.toDouble().clamp(0.0, dur <= 0 ? 0.0 : dur);
-    final small = Theme.of(context).textTheme.bodySmall!.copyWith(color: Colors.white70, fontFeatures: const [FontFeature.tabularFigures()]);
-    // 1.4.5.2: redrawn 4×/s on its own layer, not with the whole player
+    final pos = (_drag ?? _shown).clamp(0.0, dur <= 0 ? 0.0 : dur);
+    final buffered = p.bufferedPosition.inMilliseconds.toDouble().clamp(
+      0.0,
+      dur <= 0 ? 0.0 : dur,
+    );
+    final small = Theme.of(context).textTheme.bodySmall!.copyWith(
+      color: Colors.white70,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    // Apni layer par redraw, poora player nahi.
     return RepaintBoundary(
       child: Column(
-      children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            // 1.4.1, like the reference: a thin white bar, the knob only while dragging
-            trackHeight: _drag != null ? 10 : 6,
-            activeTrackColor: Colors.white.withValues(alpha: 0.92),
-            inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
-            secondaryActiveTrackColor: Colors.white.withValues(alpha: 0.34),
-            thumbColor: Colors.white,
-            thumbShape: _drag != null ? const RoundSliderThumbShape(enabledThumbRadius: 8, elevation: 2) : SliderComponentShape.noThumb,
-            overlayShape: SliderComponentShape.noOverlay,
-            trackShape: const RoundedRectSliderTrackShape(),
-          ),
-          child: SizedBox(
-            height: 24,
-            child: Slider(
-              value: dur <= 0 ? 0 : pos,
-              secondaryTrackValue: dur <= 0 ? 0 : buffered,
-              max: dur <= 0 ? 1 : dur,
-              onChangeStart: dur <= 0 ? null : (v) => setState(() => _drag = v.clamp(0.0, dur)),
-              onChanged: dur <= 0 ? null : (v) => setState(() => _drag = v.clamp(0.0, dur)),
-              onChangeEnd: dur <= 0
-                  ? null
-                  : (v) {
-                      p.seek(Duration(milliseconds: v.clamp(0.0, dur).round()));
-                      setState(() => _drag = null);
-                    },
+        children: [
+          // Drag shuru/chhodne par track aur thumb spring se badhte/
+          // sikudte hain, achanak jump nahi.
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: _drag != null ? 1.0 : 0.0),
+            duration: ByteMotion.dur(context, ByteMotion.press),
+            curve: ByteMotion.gentle,
+            builder: (context, grow, _) => SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                // 1.4.1, like the reference: a thin white bar, the knob only while dragging
+                trackHeight: 6 + 4 * grow,
+                activeTrackColor: Colors.white.withValues(alpha: 0.92),
+                inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
+                secondaryActiveTrackColor: Colors.white.withValues(alpha: 0.34),
+                thumbColor: Colors.white,
+                thumbShape: grow > 0.02
+                    ? RoundSliderThumbShape(
+                        enabledThumbRadius: 8 * grow,
+                        elevation: 2,
+                      )
+                    : SliderComponentShape.noThumb,
+                overlayShape: SliderComponentShape.noOverlay,
+                trackShape: const RoundedRectSliderTrackShape(),
+              ),
+              child: SizedBox(
+                height: 24,
+                child: Slider(
+                  value: dur <= 0 ? 0 : pos,
+                  secondaryTrackValue: dur <= 0 ? 0 : buffered,
+                  max: dur <= 0 ? 1 : dur,
+                  onChangeStart: dur <= 0
+                      ? null
+                      : (v) => setState(() {
+                          _drag = v.clamp(0.0, dur);
+                          _smooth.dragTo(_drag!);
+                          _sync();
+                        }),
+                  onChanged: dur <= 0
+                      ? null
+                      : (v) => setState(() {
+                          _drag = v.clamp(0.0, dur);
+                          _smooth.dragTo(_drag!);
+                        }),
+                  onChangeEnd: dur <= 0
+                      ? null
+                      : (v) {
+                          final target = v.clamp(0.0, dur);
+                          p.seek(Duration(milliseconds: target.round()));
+                          setState(() {
+                            _drag = null;
+                            _shown = target; // yahi se clock tak naram settle
+                          });
+                          _sync();
+                        },
+                ),
+              ),
             ),
           ),
-        ),
-        if (!widget.compact)
-          Row(
-            children: [
-              Text(fmtDuration(pos ~/ 1000), style: small),
-              const Spacer(),
-              ValueListenableBuilder<bool>(
-                valueListenable: p.loading,
-                builder: (c, l, _) =>
-                    l ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: Colors.white70)) : const SizedBox(),
-              ),
-              const Spacer(),
-              Text(dur <= 0 ? '--:--' : '-${fmtDuration(((dur - pos) / 1000).ceil())}', style: small),
-            ],
-          ),
-      ],
-    ));
+          if (!widget.compact)
+            Row(
+              children: [
+                Text(fmtDuration(pos ~/ 1000), style: small),
+                const Spacer(),
+                ValueListenableBuilder<bool>(
+                  valueListenable: p.loading,
+                  builder: (c, l, _) => l
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.6,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : const SizedBox(),
+                ),
+                const Spacer(),
+                Text(
+                  dur <= 0
+                      ? '--:--'
+                      : '-${fmtDuration(((dur - pos) / 1000).ceil())}',
+                  style: small,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1446,7 +1578,7 @@ class PlayPauseButton extends StatefulWidget {
 }
 
 class _PlayPauseButtonState extends State<PlayPauseButton> with SingleTickerProviderStateMixin {
-  late final AnimationController a = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+  late final AnimationController a = AnimationController(vsync: this, duration: ByteMotion.content);
   StreamSubscription? sub;
   bool loading = false;
 
@@ -1456,7 +1588,8 @@ class _PlayPauseButtonState extends State<PlayPauseButton> with SingleTickerProv
     final st = Services.i.player.playbackState.value;
     a.value = st.playing ? 1 : 0;
     sub = Services.i.player.playbackState.listen((s) {
-      s.playing ? a.forward() : a.reverse();
+      // Spring-feel morph: gentle curve se aage/peeche, linear nahi
+      s.playing ? a.animateTo(1, curve: ByteMotion.gentle) : a.animateBack(0, curve: ByteMotion.gentle);
       final l = s.processingState == AudioProcessingState.loading || s.processingState == AudioProcessingState.buffering;
       if (l != loading && mounted) setState(() => loading = l);
     });
@@ -1477,13 +1610,16 @@ class _PlayPauseButtonState extends State<PlayPauseButton> with SingleTickerProv
     return Semantics(
       button: true,
       label: 'Play or pause',
-      child: GestureDetector(
+      child: PressScale(
+        scale: 0.92,
+        child: GestureDetector(
         onTap: () {
           HapticFeedback.lightImpact();
           p.playing ? p.pause() : p.play();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: ByteMotion.dur(context, ByteMotion.content),
+          curve: ByteMotion.gentle,
           width: widget.size,
           height: widget.size,
           decoration: widget.plain
@@ -1511,6 +1647,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton> with SingleTickerProv
             ],
           ),
         ),
+        ),
       ),
     );
   }
@@ -1525,9 +1662,9 @@ class _MainControls extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        IconButton(tooltip: 'Previous', iconSize: 48, color: Colors.white, onPressed: p.skipToPrevious, icon: const Icon(Icons.fast_rewind_rounded)),
+        PressScale(scale: 0.88, child: IconButton(tooltip: 'Previous', iconSize: 48, color: Colors.white, onPressed: p.skipToPrevious, icon: const Icon(Icons.fast_rewind_rounded))),
         const PlayPauseButton(plain: true, size: 76),
-        IconButton(tooltip: 'Next', iconSize: 48, color: Colors.white, onPressed: p.skipToNext, icon: const Icon(Icons.fast_forward_rounded)),
+        PressScale(scale: 0.88, child: IconButton(tooltip: 'Next', iconSize: 48, color: Colors.white, onPressed: p.skipToNext, icon: const Icon(Icons.fast_forward_rounded))),
       ],
     );
   }

@@ -449,7 +449,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
                 minBufferDuration: Duration(seconds: 90), // 3.0.7: ruk-ruk band, zyada slack
                 maxBufferDuration: Duration(minutes: 3),
                 bufferForPlaybackDuration: Duration(seconds: 3), // 3.0.7: 1.5s par shuru hoke atakta tha
-                bufferForPlaybackAfterRebufferDuration: Duration(seconds: 6),
+                // 4.0: rebuffer ke baad 10s buffer bhar ke hi chale —
+                // 6s par slow net mein baar-baar ruk-ruk hota tha; ek
+                // lamba pause, phir smooth.
+                bufferForPlaybackAfterRebufferDuration: Duration(seconds: 10),
               ),
             ),
             audioPipeline: deckEq != null
@@ -861,7 +864,7 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         if (inGap && _wantPlaying) _gapElapsed();
         // Going to the lock screen: make sure the next song is already
         // resolved + buffering while the page is still awake.
-        _prefetchNext(); // link only; no second deck on web (2.0.22)
+        _prefetchNext(force: true); // link only; no second deck on web (2.0.22)
         _pushMediaSession(force: true);
     }
   }
@@ -1235,6 +1238,9 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     // 3.0.7 (Apu: Android gaana ruk ruk ke): Android bhi normal (160)
     // se shuru, stable stretch par high (320) earn kare — seedha 320
     // mobile data par atakta tha. Windows bada buffer, high se shuru.
+    // 4.0 lossless tier bhi yahi earn hota hai: start adaptive, phir
+    // stable gaano par high, phir lossless (sabse high fetch) — seedha
+    // sabse bada stream shuruaat mein ruk-ruk karta tha.
     _cap ??= (kIsWeb || webLockMode || defaultTargetPlatform == TargetPlatform.android)
         ? AudioQuality.normal
         : AudioQuality.high;
@@ -1249,12 +1255,14 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   /// Stable stretch (ya buffer bahut aage): cap ek notch upar, gaane
-  /// mein ek hi baar credit — har tick par seedha high nahi.
+  /// mein ek hi baar credit — har tick par seedha lossless nahi.
+  /// 4.0: earn lossless tier tak jaata hai (normal -> high ->
+  /// lossless), har stable gaane par ek notch.
   void _noteStable() {
     if (_stableCreditedToken == _loadToken) return;
     _stableCreditedToken = _loadToken;
     final cap = _cap;
-    if (cap != null && cap.index < AudioQuality.high.index)
+    if (cap != null && cap.index < AudioQuality.lossless.index)
       _cap = AudioQuality.values[cap.index + 1];
   }
 
@@ -1309,17 +1317,26 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       }
       if (direct == null) return null;
       _noteWebUrl(direct, it.id);
+      // Sach label (4.0): bitrate asal link ke suffix se (_96/_160/
+      // _320), maangi quality se nahi — 320 dead ho aur 160 baja ho
+      // toh label 160 hi dikhaye. Catalogue max 320 AAC lossy hai;
+      // lossless tier par bhi yahi sabse high hai, fake lossless nahi.
+      final suffix = RegExp(r'_(96|160|320)\.[a-z0-9]+$', caseSensitive: false)
+          .firstMatch(direct.path)
+          ?.group(1);
       _noteStream(
         it,
         AudioStream(
           itag: 0,
           url: direct.toString(),
           mime: 'audio/mp4; codecs="mp4a.40.2"',
-          bitrate: switch (q) {
-            AudioQuality.low => 96000,
-            AudioQuality.normal => 160000,
-            AudioQuality.high => 320000,
-          },
+          bitrate: suffix != null
+              ? int.parse(suffix) * 1000
+              : switch (q) {
+                  AudioQuality.low => 96000,
+                  AudioQuality.normal => 160000,
+                  AudioQuality.high || AudioQuality.lossless => 320000,
+                },
           durationMs:
               it.durationSec == null ? null : it.durationSec! * 1000,
           expiresAt: DateTime.now().add(const Duration(days: 3)),
@@ -1446,7 +1463,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           : it.id;
       s = await resolver.resolve(
         id,
-        wantQ,
+        // 4.0: YouTube backup bhi adaptive cap ke andar — pehle
+        // catalogue cap mein tha par backup seedha high quality
+        // le aata tha, stall ke baad bhi wahi ruk-ruk repeat.
+        _adaptive(wantQ),
         preferMp4: _needsMp4,
         probe: settings.verifyStreams,
         avoid: avoid,
@@ -2491,6 +2511,8 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     _lastGoodPosition = startAt ?? Duration.zero;
     _healthyFromMs = startAt?.inMilliseconds ?? 0;
     _stallSince = null;
+    _rebufferSince = null;
+    _rebufferEpisodes = 0;
     error.value = null;
     _deckToken = -1; // deck still holds the previous song until loaded+ready
     _deckReady = false;
@@ -2650,13 +2672,48 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// pehle se haath mein, gaana bina wait ke shuru. Sirf link search
   /// hai, audio download nahi; ek search saari qualities cache kar
   /// deta hai, isliye quality badle toh bhi link ready rehta hai.
-  void _prefetchNext() {
+  bool _prefetchPending = false;
+  bool _coversPending = false;
+
+  /// Current gaane ka buffer kitna aage hai (ms). Local/downloaded
+  /// gaane par competition hi nahi — hamesha healthy.
+  int get _bufferAheadMs {
+    final it = current.value;
+    if (it == null || it.isLocal || library.isDownloaded(it.id)) return 1 << 30;
+    return bufferedPosition.inMilliseconds - position.inMilliseconds;
+  }
+
+  /// Next preload ke liye current buffer theek hai kya (4.0: preload
+  /// competition kam). Gaana khatam hone ke paas ho toh preload
+  /// zaroori hai, buffer kam ho tab bhi chalega.
+  bool get _preloadHealthy {
+    if (loading.value || bufferingNow) {
+      final dur = duration?.inMilliseconds;
+      final pos = position.inMilliseconds;
+      return dur != null && dur - pos < 30000;
+    }
+    if (_bufferAheadMs >= 10000) return true;
+    final dur = duration?.inMilliseconds;
+    return dur != null && dur - position.inMilliseconds < 30000;
+  }
+
+  void _prefetchNext({bool force = false}) {
     if (webPrefetch == null) return;
+    // 4.0: gaana load/buffer ho raha ho toh next ke link/loudness
+    // search abhi bandwidth na cheenein — buffer healthy hote hi
+    // tick se chalega. Lock screen jaate waqt force (page so jayega).
+    if (!force && !_preloadHealthy) {
+      _prefetchPending = true;
+      return;
+    }
+    _prefetchPending = false;
     final q = _adaptive(
       _onWifi ? settings.wifiQuality : settings.mobileQuality,
     );
-    for (final n
-        in queueModel.playOrder.skip(queueModel.position + 1).take(2)) {
+    // Mobile data par sirf agla gaana; Wi-Fi par do.
+    for (final n in queueModel.playOrder
+        .skip(queueModel.position + 1)
+        .take(_onWifi ? 2 : 1)) {
       if (n.isLocal || n.isAddon || n.isSmb || n.isDav) continue;
       webPrefetch!(n, q);
       kickLoudness(n); // its sound level is ready when its turn comes
@@ -2728,15 +2785,24 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     // neeche (320->160->96) taaki recovery aur agla gaana smooth chale;
     // stable stretch use wapas upar le jayega (watchdog). Load-time
     // failure (startAt ~0) quality ki galti nahi, cap nahi girta.
-    if (startAt > const Duration(seconds: 5)) {
+    final midSong = startAt > const Duration(seconds: 5);
+    if (midSong) {
       _noteStall();
+      // 4.0 BUG FIX (Apu: gana ruk ruk, phir skip/stop): load-total
+      // cap gaane ke load se gin raha tha — 35s baj chuke gaane ka
+      // stall aate hi cap expire, recovery loop chalta hi nahi tha
+      // aur gaana skip/stop ho jata tha. Mid-song recovery ko apna
+      // fresh window milega; wahi spot se, bina skip, fresh link.
+      _loadStartedMs = DateTime.now().millisecondsSinceEpoch;
     }
     final token = _loadToken;
     Object err = e;
     try {
       while (!it.isLocal &&
           !_loadCapExceeded &&
-          _attempts < (_autoAdvanceLoad ? 1 : _attemptCap)) {
+          // Auto-advance load fail = 1 retry (queue na khaye); par
+          // bajta gaana mid-song atke toh poori recovery, bina skip.
+          _attempts < ((_autoAdvanceLoad && !midSong) ? 1 : _attemptCap)) {
         _attempts++;
         if (_attempts > 1) {
           // A dropped connection: wait for it instead of burning the retries.
@@ -2827,7 +2893,9 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       // STAYS: paused on that song with the error showing. Skipping
       // on from there ate the whole queue (Apu 2.0.24 sab skip).
       final id = it.id;
-      final maySkip = !_autoAdvanceLoad && _errorSkipStreak == 0;
+      // 4.0: mid-song stall recovery fail ho toh bhi skip nahi —
+      // gaana wahi spot par ruka rahe, error dikhe (bina skip).
+      final maySkip = !midSong && !_autoAdvanceLoad && _errorSkipStreak == 0;
       Future.delayed(const Duration(milliseconds: 1800), () {
         // Paused while it fetched: don't skip-and-play behind their back.
         if (current.value?.id == id &&
@@ -2913,6 +2981,13 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   /// The next two songs' covers, fetched while this one plays (list size and
   /// player size), so they show at once when their turn comes.
   void _prefetchCovers() {
+    // 4.0: cover images bhi current gaane ke buffer se compete na
+    // karein — healthy hote hi tick chalega.
+    if (!_preloadHealthy) {
+      _coversPending = true;
+      return;
+    }
+    _coversPending = false;
     final order = queueModel.playOrder;
     final at = queueModel.position;
     for (var k = 1; k <= 2 && at + k < order.length; k++) {
@@ -3030,6 +3105,16 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   // ── keeping a song alive ─────────────────────────────────────────────
   DateTime? _stallSince;
+  // 4.0 rebuffer episodes: chhote-chhote ruk-ruk (2-3s buffering, khud
+  // theek) pehle adaptive cap ko kabhi nahi girate the — watchdog
+  // sirf 8s ke lambe stall par recovery karta tha, isliye har gaana
+  // wahi high quality par atakta rehta tha.
+  DateTime? _rebufferSince;
+  int _rebufferEpisodes = 0;
+
+  /// Test seam: is gaane ke rebuffer episodes.
+  @visibleForTesting
+  int get rebufferEpisodesForTest => _rebufferEpisodes;
   int _watchPosMs = -1;
   DateTime? _watchPosAt;
 
@@ -3095,6 +3180,25 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _watchPosAt != null &&
         DateTime.now().difference(_watchPosAt!) > stallTimeout &&
         (_expectedMs(it) == null || posMs < _expectedMs(it)! - 5000);
+    // 4.0 rebuffer episodes (ruk-ruk): mid-song buffering shuru/khatam
+    // ginno. Do asal episode (har ek >=1.5s) = net is quality ko nahi
+    // sambhal raha: session cap ek notch neeche (agla gaana/recovery
+    // smooth), aur is gaane mein stable credit se cap wapas upar nahi.
+    if (buffering && !loading.value && posMs > 5000) {
+      _rebufferSince ??= DateTime.now();
+    } else if (_rebufferSince != null &&
+        p.processingState == ProcessingState.ready) {
+      final lasted = DateTime.now().difference(_rebufferSince!);
+      _rebufferSince = null;
+      if (lasted >= const Duration(milliseconds: 1500)) {
+        _rebufferEpisodes++;
+        if (_rebufferEpisodes >= 2) {
+          _rebufferEpisodes = 0;
+          _noteStall();
+          _stableCreditedToken = _loadToken; // is gaane mein cap upar nahi
+        }
+      }
+    }
     if ((!buffering && !frozen) || loading.value) {
       _stallSince = null;
     } else {
@@ -3266,6 +3370,12 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       }
     }
     _watchdog(p);
+    // 4.0 deferred preload: buffer healthy hua toh next link/covers
+    // ab chalao (pehle current gaane se compete karte the).
+    if ((_prefetchPending || _coversPending) && _preloadHealthy) {
+      if (_prefetchPending) _prefetchNext();
+      if (_coversPending) _prefetchCovers();
+    }
     // Gap timer throttled in background/lock screen: tick starts it late rather than never.
     if (inGap && gapEndsAt != null && DateTime.now().isAfter(gapEndsAt!))
       _gapElapsed();
@@ -3410,6 +3520,10 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (!webLockMode &&
         (settings.preloadNext || plan.effectiveMs(ms) > 0) &&
         pos >= prepareAtMs &&
+        // 4.0 preload competition kam: next deck ka buffer current
+        // gaane ka bandwidth na cheene jab current buffer kam ho.
+        // Crossfade/gaana-khatam ke 12s ke andar preload zaroori hai.
+        (_bufferAheadMs >= 15000 || ms - pos < 12000) &&
         _preparedOnIdle?.id != next.id &&
         !_preparing) {
       unawaited(_prepareNext(next));
@@ -3529,6 +3643,9 @@ class ByteAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final fetching = automix!.isPreparing(next.id);
     if (pos >= endAt - 20000 &&
         (!fetching || pos >= endAt - 8000) &&
+        // 4.0: automix deck preload bhi current buffer se compete
+        // na kare; aakhri 12s mein zaroor prepare ho.
+        (_bufferAheadMs >= 15000 || endAt - pos < 12000) &&
         (_preparedOnIdle?.id != next.id || (_idleFrom ?? 0) != from) &&
         !_preparing &&
         _prepTries < 3) {

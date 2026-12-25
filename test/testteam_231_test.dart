@@ -7,7 +7,6 @@
 // range 206 audio/mp4, CORS theek. Rule: pehli service fail ho toh
 // dusri baje; "Couldn't play" tabhi aaye jab SAB service fail hon.
 import 'package:byte/core/models.dart';
-import 'package:byte/core/streams.dart';
 import 'package:byte/player/byte_handler.dart';
 import 'package:byte/player/queue.dart' as q;
 import 'package:byte/services.dart';

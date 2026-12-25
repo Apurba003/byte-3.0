@@ -7,7 +7,14 @@ NS_ASSUME_NONNULL_BEGIN
 /// processing tap on each AVPlayerItem (attached automatically).
 @interface ByteEQ : NSObject
 /// Called from Dart: enabled, band centre frequencies (Hz) and gains (dB).
-+ (void)setEnabled:(BOOL)enabled frequencies:(NSArray<NSNumber *> *)freqs gains:(NSArray<NSNumber *> *)gains;
+/// 4.0 loudness: boostDb (nil = purana boost waisa hi, classic EQ ke
+/// liye) aur preampDb (nil = auto headroom) bhi isi call se aate hain;
+/// boost ke baad -3 dB envelope limiter guard chalta hai.
++ (void)setEnabled:(BOOL)enabled
+       frequencies:(NSArray<NSNumber *> *)freqs
+             gains:(NSArray<NSNumber *> *)gains
+           boostDb:(NSNumber *_Nullable)boostDb
+          preampDb:(NSNumber *_Nullable)preampDb;
 /// Automix bass swap: high-pass amount 0..1 for the song whose file name is [fileKey].
 + (void)setLowCut:(NSString *)fileKey amount:(float)amount;
 /// 1.4.5 Audio Lab: balance (-1 left … +1 right) and mono on every song.

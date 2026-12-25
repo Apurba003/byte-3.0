@@ -53,7 +53,7 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   final scrolled = List.generate(4, (_) => false);
   final List<ScrollPosition?> positions = List.filled(4, null);
   final searchKey = GlobalKey<SearchScreenState>();
-  late final AnimationController bar = AnimationController(vsync: this, duration: ByteMotion.tab);
+  late final AnimationController bar = AnimationController.unbounded(vsync: this, value: 0);
 
   static const tabs = [
     // filled glyphs in both states (grey when not selected), like the video
@@ -196,14 +196,18 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   // sight (people thought Explore and Library had disappeared).
   bool get _wantCompact => Services.i.player.current.value != null && scrolled[index];
 
+  double? _barTarget;
+
   void _updateBar() {
     if (!mounted) return;
-    final reduce = Services.i.settings.reduceMotion;
-    if (_wantCompact) {
-      reduce ? bar.value = 1 : bar.animateTo(1, curve: ByteMotion.gentle);
-    } else {
-      reduce ? bar.value = 0 : bar.animateBack(0, curve: ByteMotion.gentle);
-    }
+    final target = _wantCompact ? 1.0 : 0.0;
+    // Har scroll notification par wahi spring dobara shuru karne se settle
+    // kabhi khatm hi nahi hota tha (bar 1.0006 par atka). Target wahi hai
+    // toh chalta spring chalne do; badle tabhi retarget — velocity wahi
+    // se ulta hoti hai, bar ruk ke dobara nahi chalta.
+    if (_barTarget == target && (bar.isAnimating || bar.value == target)) return;
+    _barTarget = target;
+    ByteMotion.springTo(bar, target, spring: ByteMotion.springGentle, reduce: Services.i.settings.reduceMotion);
   }
 
   bool _onScroll(int tab, ScrollNotification n) {
@@ -350,6 +354,8 @@ class FloatingBar extends StatelessWidget {
                 animation: state.bar,
                 builder: (context, _) {
                   final t = state.bar.value;
+                  // Hilta hua bar: live blur band (budget), tint wahi.
+                  final moving = state.bar.isAnimating;
                   final navE = Rect.fromLTWH(16, base - 64, w - 16 - 16 - 64 - 12, 64);
                   final navC = Rect.fromLTWH(16, base - 56, 56, 56);
                   final searchE = Rect.fromLTWH(w - 16 - 64, base - 64, 64, 64);
@@ -380,14 +386,15 @@ class FloatingBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (hasSong) Positioned.fromRect(rect: mini, child: RepaintBoundary(child: MiniPlayer(compact: t > 0.5))),
+                      if (hasSong) Positioned.fromRect(rect: mini, child: RepaintBoundary(child: MiniPlayer(compact: t > 0.5, moving: moving))),
                       Positioned.fromRect(
                         rect: nav,
                         child: GlassBox(
                           liquid: true,
+                          moving: moving,
                           // 1.4.1: near-solid so the tabs read over any page
                           tint: ReadableGlass.navTint(Theme.of(context).brightness == Brightness.dark),
-                          blur: 20, // lite sigma: near-solid tint, same frosted look
+                          blur: 18,
                           radius: BorderRadius.circular(nav.height / 2),
                           child: Stack(
                             children: [
@@ -424,13 +431,15 @@ class FloatingBar extends StatelessWidget {
                             onTap: () => state.select(3),
                             child: GlassBox(
                               liquid: true,
+                              moving: moving,
                               tint: ReadableGlass.navTint(Theme.of(context).brightness == Brightness.dark),
-                              blur: 20, // lite sigma: near-solid tint, same frosted look
+                              blur: 18,
                               radius: BorderRadius.circular(search.height / 2),
                               child: Center(
-                                child: AnimatedContainer(
-                                  duration: ByteMotion.dur(context, ByteMotion.tab),
-                                  curve: ByteMotion.snappy,
+                                // Size bar ke spring rect se hi aata hai; alag
+                                // implicit animation har frame restart hokar
+                                // usse ladta tha (double animation jank).
+                                child: Container(
                                   width: search.height - 10,
                                   height: search.height - 10,
                                   decoration: BoxDecoration(
@@ -461,13 +470,48 @@ class FloatingBar extends StatelessWidget {
   }
 }
 
-class _TabRow extends StatelessWidget {
+class _TabRow extends StatefulWidget {
   final int index;
   final ValueChanged<int> onSelect;
   const _TabRow({required this.index, required this.onSelect});
   @override
+  State<_TabRow> createState() => _TabRowState();
+}
+
+class _TabRowState extends State<_TabRow> with SingleTickerProviderStateMixin {
+  // Lens physics spring se slide hota hai: tez tab tap par velocity bani
+  // rehti hai aur chalte hue lens halka stretch hota hai (jelly).
+  late final AnimationController _pos = AnimationController.unbounded(
+    vsync: this,
+    value: ShellState.pillTabs.indexOf(widget.index).clamp(0, 2).toDouble(),
+  );
+
+  @override
+  void didUpdateWidget(covariant _TabRow old) {
+    super.didUpdateWidget(old);
+    if (widget.index != old.index) {
+      final pos = ShellState.pillTabs.indexOf(widget.index);
+      if (pos >= 0) {
+        ByteMotion.springTo(
+          _pos,
+          pos.toDouble(),
+          spring: ByteMotion.springSnappy,
+          reduce: ByteMotion.reduced(context),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
+    final index = widget.index;
     return LayoutBuilder(
       builder: (context, c) {
         final tabs = ShellState.pillTabs;
@@ -475,22 +519,30 @@ class _TabRow extends StatelessWidget {
         final pos = tabs.indexOf(index);
         return Stack(
           children: [
-            // the "lens" behind the selected tab slides between tabs
-            AnimatedPositioned(
-              duration: ByteMotion.dur(context, ByteMotion.tab),
-              curve: ByteMotion.snappy,
-              left: 4 + w * (pos < 0 ? 0 : pos),
-              top: 4,
-              bottom: 4,
-              width: w,
-              child: AnimatedOpacity(
-                duration: ByteMotion.dur(context, ByteMotion.content),
-                curve: ByteMotion.fade,
-                opacity: pos >= 0 ? 1 : 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.11), borderRadius: BorderRadius.circular(28)),
-                ),
-              ),
+            AnimatedBuilder(
+              animation: _pos,
+              builder: (context, _) {
+                final stretch =
+                    1 + (_pos.velocity.abs() * 0.05).clamp(0.0, 0.18);
+                final width = w * stretch;
+                return Positioned(
+                  left: 4 + w * _pos.value - (width - w) / 2,
+                  top: 4,
+                  bottom: 4,
+                  width: width,
+                  child: AnimatedOpacity(
+                    duration: ByteMotion.dur(context, ByteMotion.content),
+                    curve: ByteMotion.fade,
+                    opacity: pos >= 0 ? 1 : 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.accent.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
             Row(
               children: [
@@ -504,20 +556,42 @@ class _TabRow extends StatelessWidget {
                       label: ShellState.tabs[i].$3,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => onSelect(i),
+                        onTap: () => widget.onSelect(i),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             AnimatedScale(
-                              scale: i == index && !ByteMotion.reduced(context) ? 1.14 : 1,
+                              scale: i == index && !ByteMotion.reduced(context)
+                                  ? 1.14
+                                  : 1,
                               duration: ByteMotion.dur(context, ByteMotion.tab),
                               curve: ByteMotion.bouncy,
-                              child: tabGlyph(i, ShellState.tabs[i].$2, size: 26, color: i == index ? p.accent : ReadableGlass.navSecondary(Theme.of(context).brightness == Brightness.dark)),
+                              child: tabGlyph(
+                                i,
+                                ShellState.tabs[i].$2,
+                                size: 26,
+                                color: i == index
+                                    ? p.accent
+                                    : ReadableGlass.navSecondary(
+                                        Theme.of(context).brightness ==
+                                            Brightness.dark,
+                                      ),
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               ShellState.tabs[i].$3,
-                              style: BT.tab.copyWith(color: i == index ? p.accent : ReadableGlass.navSecondary(Theme.of(context).brightness == Brightness.dark), fontWeight: i == index ? FontWeight.w700 : FontWeight.w500),
+                              style: BT.tab.copyWith(
+                                color: i == index
+                                    ? p.accent
+                                    : ReadableGlass.navSecondary(
+                                        Theme.of(context).brightness ==
+                                            Brightness.dark,
+                                      ),
+                                fontWeight: i == index
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
                             ),
                           ],
                         ),
@@ -612,7 +686,10 @@ class _SideBar extends StatelessWidget {
 /// The floating glass pill showing the song playing.
 class MiniPlayer extends StatelessWidget {
   final bool compact;
-  const MiniPlayer({super.key, this.compact = false});
+
+  /// Bar fold ho raha hai: glass ka live blur band (budget).
+  final bool moving;
+  const MiniPlayer({super.key, this.compact = false, this.moving = false});
   @override
   Widget build(BuildContext context) {
     final p = Services.i.player;
@@ -637,6 +714,7 @@ class MiniPlayer extends StatelessWidget {
           },
           child: MiniGlass(
             url: it.thumbAt(226),
+            moving: moving,
             child: Stack(
               children: [
                 Row(
@@ -644,6 +722,7 @@ class MiniPlayer extends StatelessWidget {
                     const SizedBox(width: 9),
                     Hero(
                       tag: 'np-art',
+                      createRectTween: ByteMotion.heroRect,
                       child: AnimatedSwitcher(
                         duration: ByteMotion.dur(context, ByteMotion.content),
                         transitionBuilder: ByteMotion.contentSwitch,
@@ -702,7 +781,8 @@ class MiniPlayer extends StatelessWidget {
 class MiniGlass extends StatefulWidget {
   final String? url;
   final Widget child;
-  const MiniGlass({super.key, required this.url, required this.child});
+  final bool moving;
+  const MiniGlass({super.key, required this.url, required this.child, this.moving = false});
   @override
   State<MiniGlass> createState() => _MiniGlassState();
 }
@@ -745,9 +825,10 @@ class _MiniGlassState extends State<MiniGlass> {
         ),
         child: GlassBox(
           liquid: true,
+          moving: widget.moving,
           radius: r,
           tint: tint,
-          blur: 20, // lite sigma: near-solid tint, same frosted look
+          blur: 18,
           shadow: false,
           child: DecoratedBox(
             position: DecorationPosition.foreground,
@@ -761,24 +842,102 @@ class _MiniGlassState extends State<MiniGlass> {
   }
 }
 
-class _MiniProgress extends StatelessWidget {
+class _MiniProgress extends StatefulWidget {
   final Color color;
   const _MiniProgress({required this.color});
   @override
-  Widget build(BuildContext context) {
+  State<_MiniProgress> createState() => _MiniProgressState();
+}
+
+class _MiniProgressState extends State<_MiniProgress>
+    with SingleTickerProviderStateMixin {
+  // 4.0.1: progress har frame clock se interpolate hota hai (pehle
+  // positionStream ke steps par kudta tha). Sirf bajte hue ticker
+  // chalta hai; ruka gaana = koi frame kharcha nahi. Reduce par
+  // 250 ms ke steps (progress jaankari hai, sajawat nahi).
+  final _smooth = SeekSmoother();
+  late final _ticker = createTicker(_tick);
+  Timer? _stepTimer;
+  StreamSubscription<PlaybackState>? _sub;
+  Duration _last = Duration.zero;
+  double _v = 0;
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = Services.i.player.playbackState.listen((_) => _sync());
+    Services.i.player.current.addListener(_onSong);
+    _sync();
+  }
+
+  void _onSong() {
+    _smooth.reset();
+    _sync();
+  }
+
+  void _sync() {
+    if (!mounted || _disposed) return;
+    final reduce = Services.i.settings.reduceMotion;
+    final playing = Services.i.player.playing;
+    if (playing && !reduce) {
+      _stepTimer?.cancel();
+      _stepTimer = null;
+      if (!_ticker.isActive) {
+        _last = Duration.zero;
+        _ticker.start();
+      }
+    } else {
+      if (_ticker.isActive) _ticker.stop();
+      _stepTimer ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _update(250),
+      );
+      _update(250);
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = _last == Duration.zero
+        ? 16.0
+        : (elapsed - _last).inMicroseconds / 1000;
+    _last = elapsed;
+    _update(dt);
+    if (!Services.i.player.playing) _sync();
+  }
+
+  void _update(double dtMs) {
+    if (!mounted) return;
     final p = Services.i.player;
-    return StreamBuilder<PlaybackState>(
-      stream: p.playbackState,
-      builder: (context, _) => StreamBuilder<Duration>(
-        stream: p.activePlayer.positionStream,
-        builder: (context, s) {
-          final d = p.duration?.inMilliseconds ?? 0;
-          final v = d <= 0 ? 0.0 : ((s.data?.inMilliseconds ?? 0) / d).clamp(0.0, 1.0);
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(value: v, minHeight: 3, backgroundColor: color.withValues(alpha: 0.18), color: color.withValues(alpha: 0.92)),
-          );
-        },
+    final d = p.duration?.inMilliseconds ?? 0;
+    final shown = _smooth.step(
+      targetMs: p.clock.nowMs.toDouble(),
+      dtMs: dtMs,
+      playing: p.playing,
+    );
+    final v = d <= 0 ? 0.0 : (shown / d).clamp(0.0, 1.0);
+    if ((v - _v).abs() > 0.0005) setState(() => _v = v);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _ticker.dispose();
+    _stepTimer?.cancel();
+    _sub?.cancel();
+    Services.i.player.current.removeListener(_onSong);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: LinearProgressIndicator(
+        value: _v,
+        minHeight: 3,
+        backgroundColor: widget.color.withValues(alpha: 0.18),
+        color: widget.color.withValues(alpha: 0.92),
       ),
     );
   }

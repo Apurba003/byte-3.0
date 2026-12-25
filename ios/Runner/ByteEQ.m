@@ -24,6 +24,11 @@ static atomic_int gVersion = 1;
 // 1.4.5 Audio Lab: balance (-1000 left … +1000 right) and mono.
 static atomic_int gBalanceMilli = 0;
 static atomic_int gMono = 0;
+// 4.0 Audio Lab loudness: boost (milli-dB, 0 = off) aur explicit
+// preamp (milli-dB; gHasPreamp 0 = auto headroom, classic EQ).
+static atomic_int gBoostMilliDb = 0;
+static atomic_int gPreampMilliDb = 0;
+static atomic_int gHasPreamp = 0;
 static inline void channelStage(float *l, float *r, float gl, float gr, int mono) {
   float a = *l, b = *r;
   if (mono) {
@@ -71,6 +76,10 @@ typedef struct {
   int version;
   int bands;
   float preamp;
+  // 4.0 loudness boost + limiter envelope state.
+  float boostGain;
+  float limEnv;
+  float limGain;
   Biquad coef[BYTE_EQ_MAX_BANDS];
   // Filter memory per channel per band (direct form I).
   double x1[BYTE_EQ_MAX_CH][BYTE_EQ_MAX_BANDS], x2[BYTE_EQ_MAX_CH][BYTE_EQ_MAX_BANDS];
@@ -128,9 +137,37 @@ static void computeCoefficients(TapState *s) {
     s->coef[i].a2 = (1.0 - alpha / A) / a0;
   }
   s->bands = n;
-  // Leave headroom so boosted bands don't clip.
-  s->preamp = maxGain > 0 ? powf(10.0f, -maxGain / 20.0f) : 1.0f;
+  // Leave headroom so boosted bands don't clip. Audio Lab explicit
+  // preamp bheje toh wahi (guarded input gain; bass shelf ko auto
+  // preamp kaat deta tha), warna purana auto headroom.
+  if (atomic_load(&gHasPreamp)) {
+    s->preamp = powf(10.0f, (atomic_load(&gPreampMilliDb) / 1000.0f) / 20.0f);
+  } else {
+    s->preamp = maxGain > 0 ? powf(10.0f, -maxGain / 20.0f) : 1.0f;
+  }
+  float boostDb = atomic_load(&gBoostMilliDb) / 1000.0f;
+  if (boostDb < 0) boostDb = 0;
+  if (boostDb > 8.0f) boostDb = 8.0f; // max-safe cap, limiter guard ke saath
+  s->boostGain = powf(10.0f, boostDb / 20.0f);
   s->version = atomic_load(&gVersion);
+}
+
+// 4.0 limiter guard: -3 dB ceiling envelope limiter (Android/web
+// guard jaisa: attack ~0.5 ms, release ~120 ms). Peak envelope
+// follow karke gain ghataata hai, taaki boost+bass speaker na phaade.
+static inline float limiterGainFor(TapState *s, float peak) {
+  const float ceiling = 0.7079f; // -3 dB
+  double rate = s->rate > 0 ? s->rate : 44100.0;
+  float atk = 1.0f - expf((float)(-1.0 / (0.0005 * rate)));
+  float rel = 1.0f - expf((float)(-1.0 / (0.12 * rate)));
+  float coeff = peak > s->limEnv ? atk : rel;
+  s->limEnv += coeff * (peak - s->limEnv);
+  float target = s->limEnv > ceiling ? ceiling / s->limEnv : 1.0f;
+  float gc = target < s->limGain ? atk : rel;
+  s->limGain += gc * (target - s->limGain);
+  if (s->limGain > 1.0f) s->limGain = 1.0f;
+  if (s->limGain < 0.05f) s->limGain = 0.05f;
+  return s->limGain;
 }
 
 static inline float runChain(TapState *s, int ch, float in) {
@@ -175,6 +212,8 @@ static void tapPrepare(MTAudioProcessingTapRef tap, CMItemCount maxFrames, const
   memset(s->hy1, 0, sizeof(s->hy1));
   memset(s->hy2, 0, sizeof(s->hy2));
   s->hpAmount = 0;
+  s->limEnv = 0;
+  s->limGain = 1.0f;
   computeCoefficients(s);
 }
 
@@ -208,6 +247,9 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
   float bal = balMilli / 1000.0f;
   float gl = bal > 0 ? 1.0f - bal : 1.0f, gr = bal < 0 ? 1.0f + bal : 1.0f;
   int chRun = monoOn || balMilli != 0;
+  // 4.0 loudness: boost EQ ke baad, phir -3 dB limiter guard.
+  float boost = eqRun ? s->boostGain : 1.0f;
+  int limOn = eqRun && boost > 1.001f;
   if (!eqRun && !hpOn && !chRun) return;
   float pre = eqRun ? s->preamp : 1.0f;
   CMItemCount frames = *numberFramesOut;
@@ -219,12 +261,24 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
       int chs = (int)buf->mNumberChannels;
       if (chs > BYTE_EQ_MAX_CH) chs = BYTE_EQ_MAX_CH;
       for (CMItemCount f = 0; f < frames; f++) {
+        float vs[BYTE_EQ_MAX_CH];
+        float peak = 0;
         for (int c = 0; c < chs; c++) {
-          float *p = &d[f * buf->mNumberChannels + c];
-          float v = *p * pre;
+          float v = d[f * buf->mNumberChannels + c] * pre;
           if (eqRun) v = runChain(s, c, v);
           if (hpOn) v = runHighPass(s, c, v);
-          *p = v;
+          v *= boost;
+          vs[c] = v;
+          float a = fabsf(v);
+          if (a > peak) peak = a;
+        }
+        // Linked limiter: ek hi gain dono side par, stereo image
+        // idhar-udhar nahi hilta. Aakhri clamp digital clip rokta hai.
+        float g = limOn ? limiterGainFor(s, peak) : 1.0f;
+        for (int c = 0; c < chs; c++) {
+          float v = vs[c] * g;
+          if (limOn) v = fmaxf(-1.0f, fminf(1.0f, v));
+          d[f * buf->mNumberChannels + c] = v;
         }
         if (chRun && buf->mNumberChannels == 2) channelStage(&d[f * 2], &d[f * 2 + 1], gl, gr, monoOn);
       }
@@ -234,6 +288,8 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
         float v = d[f] * pre;
         if (eqRun) v = runChain(s, c, v);
         if (hpOn) v = runHighPass(s, c, v);
+        v *= boost;
+        if (limOn) v = fmaxf(-1.0f, fminf(1.0f, v * limiterGainFor(s, fabsf(v))));
         d[f] = v;
       }
     }
@@ -324,11 +380,21 @@ static id byteInitWithItem(id self, SEL _cmd, AVPlayerItem *item) {
   });
 }
 
-+ (void)setEnabled:(BOOL)enabled frequencies:(NSArray<NSNumber *> *)freqs gains:(NSArray<NSNumber *> *)gains {
++ (void)setEnabled:(BOOL)enabled
+       frequencies:(NSArray<NSNumber *> *)freqs
+             gains:(NSArray<NSNumber *> *)gains
+           boostDb:(NSNumber *)boostDb
+          preampDb:(NSNumber *)preampDb {
   int n = (int)MIN(MIN(freqs.count, gains.count), BYTE_EQ_MAX_BANDS);
   for (int i = 0; i < n; i++) {
     gFreq[i] = freqs[i].floatValue;
     gGain[i] = fmaxf(-15.0f, fminf(15.0f, gains[i].floatValue));
+  }
+  // nil = classic EQ call: lab ka boost/preamp waisa hi rahe.
+  if (boostDb) atomic_store(&gBoostMilliDb, (int)lroundf(fmaxf(0.0f, fminf(8.0f, boostDb.floatValue)) * 1000.0f));
+  if (preampDb) {
+    atomic_store(&gPreampMilliDb, (int)lroundf(fmaxf(-15.0f, fminf(6.0f, preampDb.floatValue)) * 1000.0f));
+    atomic_store(&gHasPreamp, 1);
   }
   atomic_store(&gBands, n);
   atomic_store(&gEnabled, enabled ? 1 : 0);

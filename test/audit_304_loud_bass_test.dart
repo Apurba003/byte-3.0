@@ -79,7 +79,7 @@ void main() {
     await backend.apply(lab, lab.nativeConfig());
     final g2 = (backend.lastEq?['gains'] as List).cast<double>();
     expect(g2.first, greaterThan(gains.first), reason: 'boost badha toh bass badha');
-    expect(backend.lastEq?['preampDb'], 6, reason: 'web boost cap +6, limiter guard ke saath');
+    expect(backend.lastEq?['preampDb'], 8, reason: '4.0 web boost max-safe cap +8, limiter guard ke saath');
     lab.loudOn = false;
     lab.eqOn = false;
     await backend.apply(lab, lab.nativeConfig());
@@ -115,7 +115,7 @@ void main() {
       expect(ByteDesktopAudio.loudnessBassDb, 4.5);
       lab.loudBoost = 12;
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());
-      expect(ByteDesktopAudio.loudnessBoostDb, 6, reason: 'Windows boost cap +6');
+      expect(ByteDesktopAudio.loudnessBoostDb, 8, reason: '4.0 Windows boost cap +8, volume ceiling guard');
       expect(ByteDesktopAudio.loudnessBassDb, 6, reason: 'bass cap +6');
       lab.loudOn = false;
       await const DesktopSoundBackend().apply(lab, lab.nativeConfig());

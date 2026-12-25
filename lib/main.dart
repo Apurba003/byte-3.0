@@ -171,6 +171,8 @@ Future<void> main() async {
   // at a time and every background fetch (downloads + Automix prefetch)
   // is rate-capped; while the song is buffering the cap tightens so
   // playback recovers first. Paused/local playback = full speed.
+  // 4.0: cap aggregate hai (BackgroundFetchBudget) — sab background
+  // fetch milke 128 KB/s (buffering par 48) se upar nahi ja sakte.
   downloads.playbackStreaming = () => handler.streamingNow;
   fetchToFileRateCap = () => !handler.streamingNow
       ? 0

@@ -38,6 +38,6 @@ void main() {
         reason: 'Android bhi 160 se shuru, stable par 320 earn kare');
     expect(src, contains('minBufferDuration: Duration(seconds: 90)'));
     expect(src, contains('bufferForPlaybackDuration: Duration(seconds: 3)'));
-    expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 6)'));
+    expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 10)')); // 4.0 rebuffer slack zyada
   });
 }

@@ -1145,7 +1145,9 @@ class _LineView extends StatelessWidget {
     final d = selected == null ? distance.abs() : (selected! ? 0 : 2);
     final opacity = isActive ? 1.0 : (blurOff ? 0.55 : (distance < 0 ? 0.30 : math.max(0.22, 0.48 - d * 0.05)));
     // 1.4.1 (reference): the next line stays sharp, lines further away blur more
-    final blur = isActive || blurOff || d <= 1 ? 0.0 : math.min((d - 1) * 0.9, 2.6);
+    // Blur budget: sirf paas wali 2 lines blur (d=2,3), door wali sirf
+    // fade — har line ka ImageFiltered periodic jank tha.
+    final blur = isActive || blurOff || d <= 1 || d >= 4 ? 0.0 : math.min((d - 1) * 0.9, 1.8);
     // "line\ntranslation" (translate on): the translation sits under the line, smaller and grey.
     final nl = line.text.indexOf('\n');
     final mainText = nl < 0 ? line.text : line.text.substring(0, nl);
@@ -1239,13 +1241,13 @@ class _LineView extends StatelessWidget {
           // restarting opacity/scale/blur tweens on each lyric change
           // was periodic jank on tablets (beech-beech mein lag).
           duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 450)) : Duration.zero,
-          curve: Curves.easeOut,
+          curve: ByteMotion.fade,
           opacity: opacity,
           child: AnimatedScale(
             scale: isActive ? 1.0 : 0.93,
             alignment: Alignment.centerLeft,
             duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 550)) : Duration.zero,
-            curve: Curves.easeOutBack,
+            curve: ByteMotion.bouncy,
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: blur),
               duration: d <= 4 ? ByteMotion.dur(context, const Duration(milliseconds: 450)) : Duration.zero,

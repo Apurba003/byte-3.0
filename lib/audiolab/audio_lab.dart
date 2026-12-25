@@ -178,7 +178,11 @@ const loudModes = <LoudMode, ({double boost, double comp})>{
   LoudMode.gentle: (boost: 2, comp: 0.2),
   LoudMode.punchy: (boost: 6, comp: 0.5), // 3.0.7: Android par +4 kam tha (Apu), limiter -3 guard
   LoudMode.night: (boost: 5, comp: 0.7),
-  LoudMode.max: (boost: 8, comp: 0.6),
+  // 4.0 (Apu: loud bhi kam): Max asal max-safe — MBC comp zyada +
+  // -3 dB limiter guard ke saath +9 dB. Web/iPhone tap par boost
+  // [AudioLab.guardedBoostCapDb] par rukta hai, Windows par volume
+  // ceiling guard hai (limiter nahi waha).
+  LoudMode.max: (boost: 9, comp: 0.65),
 };
 
 /// 4.0 Spatial Audio (Apu: Auris jaisa spatial feature; implementation
@@ -551,6 +555,13 @@ class AudioLab extends ChangeNotifier {
   // hain; Windows par limiter nahi hai, waha boost volume cap guard hai.
   static const limiterCeilingDb = -3.0;
   static const limiterRatio = 20.0;
+
+  /// 4.0: jin platform par limiter ek compressor/tap-envelope hai
+  /// (web WebAudio, iPhone tap) waha boost ka max-safe cap. Android/
+  /// Linux par asal DynamicsProcessing/alimiter + MBC hai, waha
+  /// slider ka poora boost (Max +9) limiter guard se jaata hai.
+  /// Bass har jagah boost ke proportional (75%, cap +6) rehta hai.
+  static const guardedBoostCapDb = 8.0;
   static double get limiterCeilingLinear => math.pow(10, limiterCeilingDb / 20).toDouble();
   static const loudBassRatio = 0.75;
   static const loudBassMaxDb = 6.0;

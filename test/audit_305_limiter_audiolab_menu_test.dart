@@ -39,7 +39,7 @@ void main() {
   test('Windows boost ceiling: volume 141 se upar nahi (+3 dB cap)', () {
     expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(141.3, 0.5), reason: 'no limiter Windows par, boost cap hi guard hai');
     expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(141.3, 0.5));
-    expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(70.6, 0.5));
+    expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: '4.0 headroom-aware, ceiling wahi 141');
     expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
   });
 
