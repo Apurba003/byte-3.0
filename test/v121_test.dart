@@ -214,7 +214,7 @@ void main() {
           first = false;
         }
       }
-      expect(Brand.version, '3.0.5');
+      expect(Brand.version, '3.0.6');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 30));
     });

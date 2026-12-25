@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../audiolab/audio_lab.dart';
 import '../cast/cast_controller.dart';
 import '../core/models.dart';
 import '../core/platform_caps.dart';
@@ -24,6 +25,7 @@ import 'glyphs.dart';
 import 'now_playing.dart' show showSleepSheet, showSpeedSheet;
 import 'widgets.dart';
 import 'glass.dart';
+import 'style.dart' show ByteSwitch;
 import 'screens/audio_lab_screen.dart';
 import 'screens/dj_screen.dart';
 
@@ -1245,14 +1247,10 @@ Future<void> showPlayerMore(BuildContext context, Item it) {
                 sub: sleepMode == SleepMode.off ? null : 'On',
               ),
               row(Icons.speed_rounded, 'Playback speed', () => showSpeedSheet(context), sub: '${s.settings.speed}×'),
-              // 3.0.3 (Apu): Audio Lab gaane ke 3 dots se seedha khule,
-              // Settings tak jaana na pade — sab platform.
-              row(
-                Icons.tune_rounded,
-                'Audio Lab',
-                () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const AudioLabScreen())),
-                sub: 'Equalizer, loudness, bass, reverb',
-              ),
+              // 3.0.3 (Apu): Audio Lab gaane ke 3 dots se seedha khule.
+              // 3.0.8 (Apu): pura option yahi — loudness aur bass yahi se
+              // aasani se select ho, full Audio Lab bhi ek tap par.
+              _PlayerAudioLab(sheetContext: c, pageContext: context),
               row(Icons.info_outline_rounded, 'Song info', () => showSongInfo(context, it), sub: 'Release year, your plays and listening time'),
               row(
                 s.party.active ? Icons.people_rounded : Icons.people_outline_rounded,
@@ -1270,6 +1268,115 @@ Future<void> showPlayerMore(BuildContext context, Item it) {
       );
     },
   );
+}
+
+/// 3 dots ke andar Audio Lab (3.0.8, Apu): loudness on/off, mode,
+/// Boost aur Bass slider yahi se — gaana chalte hue turant asar.
+class _PlayerAudioLab extends StatefulWidget {
+  final BuildContext sheetContext;
+  final BuildContext pageContext;
+  const _PlayerAudioLab({required this.sheetContext, required this.pageContext});
+  @override
+  State<_PlayerAudioLab> createState() => _PlayerAudioLabState();
+}
+
+class _PlayerAudioLabState extends State<_PlayerAudioLab> {
+  bool _open = false;
+  String _db(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} dB';
+
+  @override
+  Widget build(BuildContext context) {
+    final lab = Services.i.lab;
+    final caps = Services.i.labEngine?.caps ?? AudioLabEngine.current ?? SoundBackend.forPlatform().caps;
+    return ListenableBuilder(
+      listenable: lab,
+      builder: (context, _) {
+        final on = caps.loudness && lab.loudOn;
+        Widget slider(String label, double value, double max, ValueChanged<double>? onChanged) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))),
+                  Text(_db(value), style: const TextStyle(color: Colors.white60)),
+                ],
+              ),
+              Slider(value: value.clamp(0, max), min: 0, max: max, divisions: (max * 2).round(), onChanged: onChanged),
+            ],
+          ),
+        );
+        return Column(
+          key: const ValueKey('player-audiolab'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.tune_rounded, color: Colors.white),
+              title: const Text('Audio Lab', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                caps.loudness ? (on ? 'Loudness ${_db(lab.loudBoost)} · Bass ${_db(lab.loudBassDb)}' : 'Loudness off') : caps.note,
+                style: const TextStyle(color: Colors.white60),
+              ),
+              trailing: Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: Colors.white60),
+              onTap: () => setState(() => _open = !_open),
+            ),
+            if (_open) ...[
+              ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                title: const Text('Loudness', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                subtitle: const Text('Louder, bass grows with the boost, never clipping', style: TextStyle(color: Colors.white60)),
+                trailing: ByteSwitch(value: on, onChanged: caps.loudness ? (v) => lab.loudOn = v : null),
+                onTap: caps.loudness ? () => lab.loudOn = !lab.loudOn : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final m in LoudMode.values)
+                      ChoiceChip(
+                        label: Text(switch (m) {
+                          LoudMode.gentle => 'Gentle',
+                          LoudMode.punchy => 'Punchy',
+                          LoudMode.night => 'Night mode',
+                          LoudMode.max => 'Max',
+                        }),
+                        selected: lab.loudMode == m,
+                        onSelected: on ? (_) => lab.loudMode = m : null,
+                      ),
+                  ],
+                ),
+              ),
+              slider('Boost', lab.loudBoost, 12, on ? (v) => lab.loudBoost = v : null),
+              slider('Bass', lab.loudBassSelectDb, AudioLab.loudBassMaxDb, on ? (v) => lab.loudBassManualDb = v : null),
+              if (lab.loudBassManualDb != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => lab.loudBassManualDb = null,
+                      child: const Text('Bass auto (boost ke saath badhe)'),
+                    ),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                title: const Text('Open full Audio Lab', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                subtitle: const Text('Equalizer, reverb, quality, sab kuch', style: TextStyle(color: Colors.white60)),
+                onTap: () {
+                  Navigator.pop(widget.sheetContext);
+                  Navigator.of(widget.pageContext, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const AudioLabScreen()));
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// Kept so tests can reach the cast controller type from here.

@@ -395,6 +395,7 @@ class AudioLab extends ChangeNotifier {
   set loudMode(LoudMode m) {
     _m['ldBoost'] = loudModes[m]!.boost;
     _m['ldComp'] = loudModes[m]!.comp;
+    _m['ldBass'] = null; // mode select = bass wapas proportional (auto)
     _s('ldMode', m.index);
   }
 
@@ -424,7 +425,18 @@ class AudioLab extends ChangeNotifier {
   static const loudBassRatio = 0.75;
   static const loudBassMaxDb = 6.0;
   static const loudBassFreq = 100.0;
-  double get loudBassDb => loudOn ? (loudBoost * loudBassRatio).clamp(0.0, loudBassMaxDb).toDouble() : 0;
+  /// 3.0.8 (Apu): bass alag se select karne ka option — null = auto
+  /// (boost ke proportional, upar wala rule), value = user ka chuna bass.
+  double? get loudBassManualDb {
+    final v = _m['ldBass'];
+    return v is num ? v.toDouble().clamp(0.0, loudBassMaxDb).toDouble() : null;
+  }
+
+  set loudBassManualDb(double? v) => _s('ldBass', v?.clamp(0.0, loudBassMaxDb).toDouble());
+
+  /// Slider par dikhne wali bass value (loudness off ho tab bhi selected).
+  double get loudBassSelectDb => loudBassManualDb ?? (loudBoost * loudBassRatio).clamp(0.0, loudBassMaxDb).toDouble();
+  double get loudBassDb => loudOn ? loudBassSelectDb : 0;
   EqNode get loudBassNode => EqNode(EqNodeType.lowShelf, loudBassFreq, loudBassDb, 0.71);
 
   // ── Crossfeed ("spatial" for headphones) ──

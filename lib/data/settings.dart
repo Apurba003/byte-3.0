@@ -97,6 +97,22 @@ class Settings extends ChangeNotifier {
 
   set djName(String v) => _set('djName', v.trim());
 
+  /// 3.0.8 (Apu): apni profile pic — chhoti ki hui photo base64 mein,
+  /// settings ke saath sync hoti hai taaki har device par wahi dikhe.
+  String? get profilePhoto {
+    final v = _b?.get('profilePhoto');
+    return v is String && v.isNotEmpty ? v : null;
+  }
+
+  set profilePhoto(String? v) {
+    if (v == null || v.isEmpty) {
+      _b?.delete('profilePhoto');
+    } else {
+      _b?.put('profilePhoto', v);
+    }
+    notifyListeners();
+  }
+
   /// 'hinglish' or 'english'.
   String get djLanguage => _get('djLang', 'hinglish');
   set djLanguage(String v) => _set('djLang', v);

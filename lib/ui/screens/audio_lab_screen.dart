@@ -564,6 +564,17 @@ class LabEffectsScreen extends StatelessWidget {
               LoudMode.max => 'Max',
             }, lab.loudOn && caps.loudness ? (m) => lab.loudMode = m : null),
             _Slider('Boost', lab.loudBoost, 0, 12, _db, (v) => lab.loudBoost = (v * 2).roundToDouble() / 2, enabled: lab.loudOn),
+            // 3.0.8 (Apu): bass alag se select — slider ghumaya toh manual,
+            // mode select karne par wapas boost ke saath (auto).
+            _Slider('Bass', lab.loudBassSelectDb, 0, AudioLab.loudBassMaxDb, _db, (v) => lab.loudBassManualDb = (v * 2).roundToDouble() / 2, enabled: lab.loudOn),
+            if (lab.loudBassManualDb != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(onPressed: () => lab.loudBassManualDb = null, child: const Text('Bass auto (boost ke saath badhe)')),
+                ),
+              ),
             _Slider('Compression', lab.loudComp, 0, 1, _pct, (v) => lab.loudComp = v, enabled: lab.loudOn),
           ],
         ),

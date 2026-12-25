@@ -1,5 +1,8 @@
-import 'dart:ui';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../data/account.dart';
@@ -8,27 +11,70 @@ import '../services.dart';
 import 'screens/login_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sync_screen.dart' show SyncScreen, SyncStart;
+import 'glass.dart';
 import 'nav.dart';
 import 'style.dart';
 import 'widgets.dart';
 
+/// 3.0.8 (Apu): profile pic select — gallery/files se photo chuno,
+/// chhoti (max 320px) karke base64 mein save hoti hai, sab platform.
+Future<String?> pickProfilePhoto() async {
+  try {
+    final r = await FilePicker.pickFiles(type: FileType.image);
+    if (r.isEmpty) return null;
+    final bytes = await r.first.readAsBytes();
+    if (bytes.isEmpty) return null;
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final img = frame.image;
+    const maxSide = 320.0;
+    final scale = maxSide / (img.width > img.height ? img.width : img.height);
+    final w = scale >= 1 ? img.width.toDouble() : img.width * scale;
+    final h = scale >= 1 ? img.height.toDouble() : img.height * scale;
+    final rec = ui.PictureRecorder();
+    ui.Canvas(rec).drawImageRect(
+      img,
+      ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, w, h),
+      ui.Paint()..filterQuality = ui.FilterQuality.high,
+    );
+    final small = await rec.endRecording().toImage(w.round(), h.round());
+    final png = await small.toByteData(format: ui.ImageByteFormat.png);
+    if (png == null) return null;
+    return base64Encode(png.buffer.asUint8List());
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Round avatar with the account's first letter (or a person icon).
+/// [customPhoto] = Apu ki chuni hui profile pic sabse upar dikhe.
 class AccountAvatar extends StatelessWidget {
   final SavedAccount? account;
   final double size;
-  const AccountAvatar({super.key, this.account, this.size = 40});
+  final bool customPhoto;
+  const AccountAvatar({super.key, this.account, this.size = 40, this.customPhoto = false});
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
     final a = account;
+    final custom = customPhoto ? Services.i.settings.profilePhoto : null;
     final photo = a?.photo;
+    Uint8List? customBytes;
+    if (custom != null) {
+      try {
+        customBytes = base64Decode(custom);
+      } catch (_) {}
+    }
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(color: p.avatar, shape: BoxShape.circle),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: photo != null && photo.isNotEmpty
+      child: customBytes != null
+          ? Image.memory(customBytes, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => _letter(a, size))
+          : photo != null && photo.isNotEmpty
           ? Image(image: imageProviderFor(photo)!, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => _letter(a, size))
           : _letter(a, size),
     );
@@ -48,16 +94,58 @@ class ProfileButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Services.i.account,
+      listenable: Listenable.merge([Services.i.account, Services.i.settings]),
       builder: (context, _) => Tooltip(
         message: 'Account',
         child: Pressable(
           onTap: () => showAccountSwitcher(context),
-          child: AccountAvatar(key: const ValueKey('profile-avatar'), account: Services.i.account.active, size: 40),
+          child: AccountAvatar(key: const ValueKey('profile-avatar'), account: Services.i.account.active, size: 40, customPhoto: true),
         ),
       ),
     );
   }
+}
+
+/// Profile photo choose / change / remove sheet (3.0.8, Apu).
+Future<void> _profilePhotoSheet(BuildContext context) {
+  final has = Services.i.settings.profilePhoto != null;
+  return showByteSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          AccountAvatar(account: Services.i.account.active, size: 84, customPhoto: true),
+          const SizedBox(height: 12),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(has ? 'Change photo' : 'Choose photo'),
+            subtitle: const Text('Gallery / files se apni photo select karo'),
+            onTap: () async {
+              Navigator.pop(c);
+              final picked = await pickProfilePhoto();
+              if (picked != null) {
+                Services.i.settings.profilePhoto = picked;
+                if (context.mounted) toast(context, 'Profile photo lag gayi');
+              }
+            },
+          ),
+          if (has)
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('Remove photo'),
+              onTap: () {
+                Services.i.settings.profilePhoto = null;
+                Navigator.pop(c);
+              },
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
 }
 
 Future<void> showAccountSwitcher(BuildContext context) {
@@ -71,7 +159,7 @@ Future<void> showAccountSwitcher(BuildContext context) {
     transitionBuilder: (ctx, a, _, child) {
       final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
       return BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 6 * a.value, sigmaY: 6 * a.value),
+        filter: ui.ImageFilter.blur(sigmaX: 6 * a.value, sigmaY: 6 * a.value),
         child: FadeTransition(
           opacity: c,
           child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(c), alignment: Alignment.topRight, child: child),
@@ -111,7 +199,7 @@ class _Switcher extends StatelessWidget {
               radius: BorderRadius.circular(28),
               tint: Theme.of(context).brightness == Brightness.dark ? const Color(0xE62A2A2D) : const Color(0xE6FBFBFC),
               child: ListenableBuilder(
-                listenable: Listenable.merge([acc, Services.i.cloud, Services.i.sync]),
+                listenable: Listenable.merge([acc, Services.i.cloud, Services.i.sync, Services.i.settings]),
                 builder: (context, _) => Padding(
                   padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
                   child: Column(
@@ -136,7 +224,7 @@ class _Switcher extends StatelessWidget {
                       for (final a in acc.accounts)
                         _row(
                           context,
-                          leading: AccountAvatar(account: a, size: 42),
+                          leading: AccountAvatar(account: a, size: 42, customPhoto: a.key == acc.activeKey),
                           title: a.name,
                           sub: a.handle ?? (a.email ?? 'No channel'),
                           trailing: a.key == acc.activeKey ? Icon(Icons.check_rounded, color: p.label) : null,
@@ -202,6 +290,15 @@ class _Switcher extends StatelessWidget {
                           onTap: () => go(const SyncScreen(startWith: SyncStart.login)),
                         ),
                       ],
+                      // 3.0.8 (Apu): profile pic select karne ka option.
+                      _row(
+                        context,
+                        key: const ValueKey('acct-profile-photo'),
+                        leading: AccountAvatar(account: acc.active, size: 42, customPhoto: true),
+                        title: 'Profile photo',
+                        sub: Services.i.settings.profilePhoto == null ? 'Apni photo lagao' : 'Photo lagi hai · badlo ya hatao',
+                        onTap: () => _profilePhotoSheet(context),
+                      ),
                       _row(context, icon: Icons.settings_outlined, title: 'Settings', onTap: () => go(const SettingsScreen())),
                     ],
                   ),
