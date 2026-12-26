@@ -66,8 +66,13 @@ void main() {
     expect(r.contentLength, body.length);
     final got = await collect(r.stream);
     expect(got, body);
-    // 2.0.28: 2 MB pieces (fewer requests, less mid-song lag)
-    expect(srv.ranges, ['bytes=0-2097151', 'bytes=2097152-3499999']);
+    // 4.0.2: 1 MB pieces (fail hua hissa jaldi dobara, ruk-ruk kam)
+    expect(srv.ranges, [
+      'bytes=0-1048575',
+      'bytes=1048576-2097151',
+      'bytes=2097152-3145727',
+      'bytes=3145728-3499999',
+    ]);
     expect(srv.agents.toSet(), {'TestAgent/1'});
   });
 
