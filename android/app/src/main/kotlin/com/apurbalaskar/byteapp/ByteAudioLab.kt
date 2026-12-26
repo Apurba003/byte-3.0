@@ -121,12 +121,21 @@ class ByteAudioLab(messenger: BinaryMessenger) {
                 try {
                     dp.enabled = dpOn
                     for (i in 0 until minOf(bands, cut.size, gains.size)) {
-                        dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, cut[i], gains[i]))
+                        // 4.0.2: band gain defence clamp (Dart guard ke upar dusri suraksha).
+                        dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, cut[i], gains[i].coerceIn(-12f, 12f)))
                     }
-                    dp.setInputGainAllChannelsTo(d("inputGain").toFloat())
-                    val mbc = DynamicsProcessing.MbcBand(b("mbcOn"), 20000f, 10f, 200f, d("ratio", 1.0).toFloat(), d("threshold", 0.0).toFloat(), 6f, -90f, 1f, 0f, 0f)
+                    dp.setInputGainAllChannelsTo(d("inputGain").toFloat().coerceIn(-15f, 9f))
+                    // 4.0.2 (noise): MBC attack 10->20 ms, release 200->250 ms —
+                    // tez timing bass waveform ko modulate karke distortion aur
+                    // pumping deti thi. Makeup/post gain 0 hi hai (quiet hisse
+                    // boost se zyada nahi uthte), expander band hai (hiss gate
+                    // pumping nahi). Threshold/ratio Dart se naram aata hai.
+                    val mbc = DynamicsProcessing.MbcBand(b("mbcOn"), 20000f, 20f, 250f, d("ratio", 1.0).toFloat().coerceIn(1f, 8f), d("threshold", 0.0).toFloat().coerceIn(-30f, 0f), 6f, -90f, 1f, 0f, 0f)
                     dp.setMbcBandAllChannelsTo(0, mbc)
-                    dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, b("limiterOn"), 0, 0.5f, 120f, d("limiterRatio", 20.0).toFloat(), d("limiterThreshold", -3.0).toFloat(), 0f))
+                    // Limiter: attack 0.5 ms peak guard waisa hi, release
+                    // 120->200 ms (gain-riding distortion/pumping kam),
+                    // ceiling -3 dB / ratio 20 / post gain 0 waisa hi.
+                    dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, b("limiterOn"), 0, 0.5f, 200f, d("limiterRatio", 20.0).toFloat().coerceIn(1f, 20f), d("limiterThreshold", -3.0).toFloat().coerceIn(-6f, -1f), 0f))
                     dp.enabled = dpOn
                 } catch (_: Exception) {}
             }

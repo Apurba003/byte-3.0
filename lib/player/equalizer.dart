@@ -138,7 +138,9 @@ class ByteEqualizer extends ChangeNotifier {
       final g = settings.eqEnabled ? gains : List<double>.filled(p.bands.length, 0);
       for (var i = 0; i < p.bands.length && i < g.length; i++) {
         final v = g[i] + lowCutDb(p.bands[i].centerFrequency, cut);
-        await p.bands[i].setGain(v.clamp(p.minDecibels, p.maxDecibels));
+        // 4.0.2: classic band cap ±12 — AudioLab boost/bass ke upar
+        // device max (+15) stack hokar limiter ko phadta tha.
+        await p.bands[i].setGain(v.clamp(p.minDecibels.clamp(-12.0, 12.0), p.maxDecibels.clamp(-12.0, 12.0)).toDouble());
       }
     } catch (_) {}
   }
@@ -150,9 +152,13 @@ class ByteEqualizer extends ChangeNotifier {
     // Web: presets/manual bands go to the WebAudio graph. While the
     // Audio Lab equalizer is on it owns the graph (same rule as iPhone).
     if (web && !(WebSoundBackend.labOwnsEq && !settings.eqEnabled)) {
-      final call = <String, Object>{'enabled': settings.eqEnabled, 'freqs': iosBands, 'gains': gains};
+      // 4.0.2 (noise): classic EQ ko auto headroom — pehle preamp 0
+      // tha, +6 band cascade limiter mein ghus kar distort karta tha.
+      final maxGain = gains.fold(0.0, (a, g) => g > a ? g : a);
+      final preampDb = settings.eqEnabled ? -maxGain : 0.0;
+      final call = <String, Object>{'enabled': settings.eqEnabled, 'freqs': iosBands, 'gains': gains, 'preampDb': preampDb};
       lastWebCall = call;
-      WebEqBridge.setEq(enabled: settings.eqEnabled, freqs: iosBands, gains: gains);
+      WebEqBridge.setEq(enabled: settings.eqEnabled, freqs: iosBands, gains: gains, preampDb: preampDb);
     }
     // 1.4.5: while the Audio Lab equalizer is on it owns the iPhone tap.
     if (ios && !(IosSoundBackend.labOwnsEq && !settings.eqEnabled)) {
@@ -164,10 +170,18 @@ class ByteEqualizer extends ChangeNotifier {
       final merged = [
         for (var i = 0; i < gains.length; i++) (gains[i] + (i < bass.length ? bass[i] : 0)).clamp(-12.0, 12.0).toDouble(),
       ];
+      // 4.0.2 (noise): classic ka extra boost (merged - lab bass)
+      // preamp se kate, lab ka guarded preamp/boost waisa rahe —
+      // pehle tap par lab preamp ke upar classic +12 tak stack
+      // hokar net ceiling paar kar sakta tha.
+      final maxMerged = merged.fold(0.0, (a, g) => g > a ? g : a);
+      final maxBass = bass.fold(0.0, (a, g) => g > a ? g : a);
+      final extra = (maxMerged - maxBass).clamp(0.0, 12.0).toDouble();
       final call = <String, Object>{
         'enabled': settings.eqEnabled || bass.any((g) => g.abs() > 0.01),
         'freqs': iosBands,
         'gains': merged,
+        'preampDb': IosSoundBackend.labPreampDb - extra,
       };
       lastIosCall = call;
       try {

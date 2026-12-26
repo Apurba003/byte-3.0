@@ -114,7 +114,7 @@ class ByteDesktopAudio extends JustAudioPlatform {
   /// limiter/compressor filters (a chain silences the song), so the boost
   /// is the player's own volume above 100%: mpv volume-max is raised to
   /// 200 and the requested volume is multiplied by the boost. Boost
-  /// capped at +8 dB aur asal volume +3 dB ceiling (141) se upar kabhi
+  /// capped at +8 dB aur asal volume +1 dB ceiling (112) se upar kabhi
   /// nahi (4.0 headroom-aware, boostedVolume dekho). 0 = untouched.
   static double loudnessBoostDb = 0;
 
@@ -132,19 +132,23 @@ class ByteDesktopAudio extends JustAudioPlatform {
 
   /// Player volume (0..200) for a just_audio [volume] (0..1) with the
   /// current loudness boost. Pure, unit-tested.
-  /// Windows volume ceiling: reference-level gaana (volume 1) +3 dB
+  /// Windows volume ceiling: reference-level gaana (volume 1) +1 dB
   /// se upar kabhi nahi — limiter nahi hai, yahi clipping guard hai.
-  static const volumeCeiling = 141.3;
+  /// 4.0.2 (noise): pehle ceiling 141 (+3 dB) thi; peaky gaano ke
+  /// 0 dBFS peaks bina limiter ke +3 dB par hard clip hote the —
+  /// wahi phatna/noise tha. +1 dB float pipeline/mixer headroom
+  /// mein rehta hai, boost headroom bharne ke liye waisa hi hai.
+  static const volumeCeiling = 112.2;
 
   @visibleForTesting
   static double boostedVolume(double volume, [double? boostDb]) {
-    // 3.0.3 (Apu: speaker par gaane phat ke aate hain): ceiling 141.
+    // 3.0.3 (Apu: speaker par gaane phat ke aate hain): ceiling guard.
     // 4.0 (Apu: loud kam): pehle boost hi +3 par kat jata tha, toh
     // normalisation se neeche aaya loud gaana (volume 0.5) boost ke
     // baad bhi 71 par rukta tha — dheema. Ab guard asal volume par
     // hai: gaane ke paas jitna headroom hai utna poora boost mile
-    // (0.5 +6 dB = 100, reference level), par ceiling 141 kabhi
-    // paar nahi — peak guard waisa hi strong.
+    // (0.5 +6 dB = 100, reference level), par ceiling 112 (+1 dB,
+    // 4.0.2) kabhi paar nahi — bina limiter ke yahi peak guard hai.
     final db = (boostDb ?? loudnessBoostDb).clamp(0.0, 8.0);
     final v = volume.clamp(0.0, 1.0) * 100 * math.pow(10, db / 20);
     return v.clamp(0.0, volumeCeiling).toDouble();
@@ -238,6 +242,23 @@ class _DesktopPlayer extends AudioPlayerPlatform {
       // Tests on machines without a sound card: BYTE_MPV_AO=null.
       // Loudness boost needs volume above 100 (see loudnessBoostDb).
       unawaited((_p!.platform as dynamic).setProperty('volume-max', '200') as Future<void>);
+      // 4.0.2 (Apu: Windows par bhi ruk ruk): mpv cache config —
+      // pehle koi cache setting hi nahi thi, default chhota cache
+      // net hiccup par gaana rok deta tha. Bada demuxer cache +
+      // readahead, par start par cache-pause nahi (gaana turant
+      // shuru ho, buffer peeche-peeche bhare).
+      for (final e in const {
+        'cache': 'yes',
+        'cache-secs': '120',
+        'cache-pause': 'no',
+        'cache-pause-initial': 'no',
+        'demuxer-max-bytes': '64MiB',
+        'demuxer-max-back-bytes': '16MiB',
+        'demuxer-readahead-secs': '60',
+        'network-timeout': '15',
+      }.entries) {
+        unawaited((_p!.platform as dynamic).setProperty(e.key, e.value) as Future<void>);
+      }
       final ao = Platform.environment['BYTE_MPV_AO'];
       if (ao != null && ao.isNotEmpty) unawaited((_p!.platform as dynamic).setProperty('ao', ao) as Future<void>);
       ByteDesktopAudio._live.add(this);

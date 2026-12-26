@@ -33,8 +33,8 @@ class ChunkedHttpSource extends StreamAudioSource {
     required this.length,
     required this.mime,
     this.userAgent,
-    this.chunk = 2 << 20, // 2.0.28: fewer piece requests, more slack per piece
-    this.tries = 5,
+    this.chunk = 1 << 20, // 4.0.2: 1 MB piece — fail hua hissa jaldi dobara, buffer slack waisa hi
+    this.tries = 6,
     HttpClient Function()? client,
     super.tag,
   }) : clientFactory = client ?? HttpClient.new;
@@ -121,4 +121,33 @@ class StreamRefused implements Exception {
   const StreamRefused(this.status);
   @override
   String toString() => 'Response code: $status';
+}
+
+
+/// 4.0.2: catalogue link ki asal length (range probe bytes=0-0) —
+/// catalogue pehla source hai sab platform par, par pehle plain URI
+/// bajta tha: ek lambi request, net hiccup = ruk-ruk, koi piece
+/// retry nahi. Length mile toh wahi link ChunkedHttpSource se
+/// bajta hai (YouTube backup jaisa). Fail ho toh null — plain URI
+/// fallback, gaana kabhi probe ki wajah se nahi rukta.
+Future<int?> probeContentLength(Uri url, {String? userAgent}) async {
+  final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  try {
+    final req = await http.getUrl(url).timeout(const Duration(seconds: 6));
+    if (userAgent != null) req.headers.set(HttpHeaders.userAgentHeader, userAgent);
+    req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
+    final res = await req.close().timeout(const Duration(seconds: 6));
+    final cr = res.headers.value(HttpHeaders.contentRangeHeader);
+    await res.drain<void>().catchError((_) {});
+    if (res.statusCode == 206 && cr != null) {
+      final m = RegExp(r'/(\d+)$').firstMatch(cr.trim());
+      if (m != null) return int.parse(m.group(1)!);
+    }
+    if (res.statusCode == 200 && res.contentLength > 0) return res.contentLength;
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    http.close(force: true);
+  }
 }

@@ -83,7 +83,7 @@ void main() {
       final c = lab.nativeConfig();
       // EQ off par bhi loudness ka bass shelf gains mein hai (3.0.2);
       // dono off hon tabhi flat.
-      expect((c['gains'] as List).first as double, greaterThan(2.5));
+      expect((c['gains'] as List).first as double, greaterThan(1)); // 4.0.2 subsonic taper
       lab.loudOn = false;
       expect((lab.nativeConfig()['gains'] as List).every((g) => g == 0), isTrue);
       lab.loudOn = true;
@@ -91,7 +91,7 @@ void main() {
       expect(c['inputGain'], 6);
       lab.eqOn = true;
       final c2 = lab.nativeConfig();
-      expect((c2['gains'] as List).first as double, greaterThan(3));
+      expect((c2['gains'] as List).first as double, greaterThan(2)); // 4.0.2 subsonic taper
       expect(c2['inputGain'] as double, lessThan(6), reason: 'auto preamp pulls it down');
       expect(c2['limiterOn'], isTrue);
     });
@@ -102,7 +102,7 @@ void main() {
       final c = lab.nativeConfig();
       expect(c['mbcOn'], isTrue);
       expect(c['inputGain'], 5.0);
-      expect(c['ratio'] as double, greaterThan(4));
+      expect(c['ratio'] as double, closeTo(3.1, 0.01)); // 4.0.2 MBC halka, pumping kam
       expect(c['limiterOn'], isTrue);
     });
 

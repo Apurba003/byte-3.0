@@ -422,10 +422,20 @@
         c.filters.forEach(function (f, i) {
           try {
             f.frequency.setTargetAtTime(state.freqs[i] || 1000, t, 0.03);
-            f.gain.setTargetAtTime(state.enabled ? (state.gains[i] || 0) : 0, t, 0.03);
+            // 4.0.2: band gain defence clamp (Dart guard ke upar).
+            var g = Math.max(-12, Math.min(12, state.gains[i] || 0));
+            f.gain.setTargetAtTime(state.enabled ? g : 0, t, 0.03);
           } catch (e) {}
         });
-        try { c.pre.gain.setTargetAtTime(Math.pow(10, (state.enabled ? state.preampDb : 0) / 20), t, 0.03); } catch (e) {}
+        try {
+          // 4.0.2 (noise): crossfeed dry ke upar judta tha (mono
+          // content +2.5 dB tak) — preamp mein uska norm ghatao,
+          // aur preamp defence clamp -15..+8 dB.
+          var xf0 = state.enabled ? crossfeed.amount * Math.pow(10, crossfeed.db / 20) : 0;
+          var xg0 = xf0 / (1 + xf0);
+          var pdb = Math.max(-15, Math.min(8, state.enabled ? state.preampDb : 0));
+          c.pre.gain.setTargetAtTime(Math.pow(10, pdb / 20) / (1 + xg0), t, 0.03);
+        } catch (e) {}
         // Mid-side matrix: outL = a*L + b*R, outR = b*L + a*R jaha
         // a = comp*(1+k)/2, b = comp*(1-k)/2 (k=1, comp=1 = untouched).
         try {
@@ -437,7 +447,7 @@
           c.gLR.gain.setTargetAtTime(b, t, 0.03);
           c.gRR.gain.setTargetAtTime(a, t, 0.03);
           c.haas.delayTime.setTargetAtTime(state.enabled ? spatial.haasMs / 1000 : 0, t, 0.03);
-          c.wet.gain.setTargetAtTime(state.enabled ? spatial.room : 0, t, 0.05);
+          c.wet.gain.setTargetAtTime(state.enabled ? spatial.room * 0.8 : 0, t, 0.05); // 4.0.2: wet dry ke upar poora na jude
           // Crossfeed level + head-shadow low-pass, norm ke saath taaki
           // mix se level na badhe.
           var xf = state.enabled ? crossfeed.amount * Math.pow(10, crossfeed.db / 20) : 0;
@@ -456,13 +466,21 @@
         if (!ensureCtx()) return;
         try {
           var src = ctx.createMediaElementSource(el);
+          // 4.0.2 (noise): 25 Hz highpass sabse pehle — subsonic
+          // rumble bass shelf/limiter ko drive na kare.
+          var hp = ctx.createBiquadFilter();
+          hp.type = 'highpass'; hp.frequency.value = 25; hp.Q.value = 0.71;
+          src.connect(hp);
           var n = Math.max(1, state.freqs.length || 10);
-          var filters = [], prev = src;
+          var filters = [], prev = hp;
           for (var i = 0; i < n; i++) {
             var f = ctx.createBiquadFilter();
             f.type = i === 0 ? 'lowshelf' : (i === n - 1 ? 'highshelf' : 'peaking');
             f.frequency.value = state.freqs[i] || 1000;
-            f.Q.value = 1.0;
+            // 4.0.2: peaking Q 1.0->1.41 (padosi band overlap se
+            // cascade gain intended curve se upar jaata tha),
+            // shelf Q 0.71 (Dart node jaisa).
+            f.Q.value = (i === 0 || i === n - 1) ? 0.71 : 1.41;
             prev.connect(f);
             prev = f;
             filters.push(f);
@@ -502,15 +520,15 @@
           lim.knee.value = 0;
           lim.ratio.value = 20;
           lim.attack.value = 0.001;
-          lim.release.value = 0.12;
+          lim.release.value = 0.2; // 4.0.2: lamba release, pumping/distortion kam
           merge.connect(panner);
           panner.connect(lim);
           // Halka room: low-passed feedback delay, wet mix spatial.room.
           var roomLp = ctx.createBiquadFilter();
-          roomLp.type = 'lowpass'; roomLp.frequency.value = 3600;
+          roomLp.type = 'lowpass'; roomLp.frequency.value = 2800; // 4.0.2: tail hiss kam
           var roomDelay = ctx.createDelay(0.5);
           roomDelay.delayTime.value = 0.11;
-          var roomFb = ctx.createGain(); roomFb.gain.value = 0.32;
+          var roomFb = ctx.createGain(); roomFb.gain.value = 0.24; // 4.0.2: feedback kam, noise build-up kam
           var wet = ctx.createGain(); wet.gain.value = 0;
           merge.connect(roomLp);
           roomLp.connect(roomDelay);

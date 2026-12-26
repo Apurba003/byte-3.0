@@ -20,6 +20,10 @@ String mpvFilterGraph(AudioLab lab) {
   final f = <String>[];
   final gain = (c['inputGain'] as num).toDouble();
   if (gain.abs() > 0.01) f.add('volume=${_n(gain)}dB');
+  // 4.0.2 (noise): 25 Hz highpass sabse pehle — subsonic rumble
+  // bass shelf/compressor/limiter ko drive karke pumping aur
+  // speaker distortion deta tha, sunaai nahi deta.
+  if (lab.loudOn || lab.eqOn || lab.correctionOn) f.add('highpass=f=25:t=q:w=0.71');
   if (lab.eqOn) {
     for (final n in lab.nodes) {
       if (n.g.abs() < 0.05) continue;
@@ -84,7 +88,7 @@ String mpvFilterGraph(AudioLab lab) {
     // chhota) — fractional ms har ffmpeg build mein parse nahi hota.
     if (sp.haasMs > 0.01) f.add('adelay=delays=0|${(sp.haasMs * 48).round()}S');
     if (sp.room > 0.01) {
-      final wet = (sp.room * 0.55).clamp(0.01, 0.9);
+      final wet = (sp.room * 0.45).clamp(0.01, 0.9); // 4.0.2: wet kam, noise tail kam
       f.add('aecho=0.92:0.85:73|131:${_n(wet)}|${_n(wet * 0.6)}');
     }
   } else if (bal.abs() > 0.009) {
@@ -97,10 +101,10 @@ String mpvFilterGraph(AudioLab lab) {
   if (c['mbcOn'] == true) {
     final th = math.pow(10, (c['threshold'] as num).toDouble() / 20).toDouble().clamp(0.001, 1.0);
     final ratio = (c['ratio'] as num).toDouble().clamp(1.0, 20.0);
-    f.add('acompressor=threshold=${th.toStringAsFixed(4)}:ratio=${_n(ratio)}:attack=10:release=200');
+    f.add('acompressor=threshold=${th.toStringAsFixed(4)}:ratio=${_n(ratio)}:attack=20:release=250'); // 4.0.2: naram timing, pumping/bass distortion kam
   }
   // 3.0.3: -3 dB ceiling (0.71), speaker clipping guard.
-  if (c['limiterOn'] == true) f.add('alimiter=limit=${AudioLab.limiterCeilingLinear.toStringAsFixed(2)}:attack=1:release=120');
+  if (c['limiterOn'] == true) f.add('alimiter=limit=${AudioLab.limiterCeilingLinear.toStringAsFixed(2)}:attack=5:release=200'); // 4.0.2: release lamba, gain-riding distortion kam
   return f.join(',');
 }
 

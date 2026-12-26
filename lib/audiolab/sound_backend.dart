@@ -276,33 +276,47 @@ class IosSoundBackend extends SoundBackend {
 
   static List<double> gainsFor(AudioLab lab) => [
     for (final f in bands)
-      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
-              EqMath.curveDb(lab.correctionNodes, f) +
-              (lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
-          .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
-          .toDouble(),
+      AudioLab.taperedGain(
+        ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
+                EqMath.curveDb(lab.correctionNodes, f) +
+                (lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
+            .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+            .toDouble(),
+        f,
+      ),
   ];
+
+  /// Lab ka aakhri bheja preamp (classic EQ tap chalaye tab uske
+  /// upar sirf classic ka extra boost kate, lab loudness na kate).
+  static double labPreampDb = 0;
 
   @override
   Future<void> apply(AudioLab lab, Map<String, Object?> config) async {
     // AutoEQ/tilt bhi isi tap se jaate hain (EQ off ho tab bhi).
     // 4.0 loudness bhi: default-on boost+bass tap par, -3 dB limiter
     // guard ke saath (native envelope limiter).
-    loudBassGains = [for (final f in bands) lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0.0];
+    loudBassGains = [
+      for (final f in bands) lab.loudBassDb > 0 ? AudioLab.taperedGain(EqMath.nodeDb(lab.loudBassNode, f), f) : 0.0,
+    ];
     final on = lab.eqOn || lab.correctionOn || lab.loudOn;
+    if (!on) labPreampDb = 0;
     final was = labOwnsEq;
     labOwnsEq = on;
     if (on) {
       // preampDb explicit: tap ka purana auto-preamp (-maxGain) bass
-      // shelf ko hi kaat deta tha. Guarded input gain (boost ke bina,
-      // woh alag boostDb hai) stacking ko ceiling mein rakhta hai,
-      // -3 dB limiter aakhri guard hai.
+      // shelf ko hi kaat deta tha.
+      // 4.0.2 (noise): pehle guard boost ke bina gina jata tha aur
+      // boostDb uske upar alag judta tha — manual preamp/EQ stacking
+      // par net peak ceiling se boost jitna upar ja sakta tha
+      // (double-count). Ab guard total (boost samet) hai, preamp
+      // usi mein se boost ghata kar bheja jata hai.
+      labPreampDb = lab.guardedInputGainDb(boostDb: boostFor(lab)) - boostFor(lab);
       lastEq = {
         'enabled': true,
         'freqs': bands,
         'gains': gainsFor(lab),
         'boostDb': boostFor(lab),
-        'preampDb': lab.guardedInputGainDb(),
+        'preampDb': labPreampDb,
       };
       try {
         await _ch.invokeMethod('set', lastEq);
@@ -354,11 +368,14 @@ class WebSoundBackend extends SoundBackend {
   /// is explicitly on), each clamped like the iPhone tap.
   static List<double> gainsFor(AudioLab lab) => [
     for (final f in bands)
-      ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
-              EqMath.curveDb(lab.correctionNodes, f) +
-              (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
-          .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
-          .toDouble(),
+      AudioLab.taperedGain(
+        ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
+                EqMath.curveDb(lab.correctionNodes, f) +
+                (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
+            .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+            .toDouble(),
+        f,
+      ),
   ];
 
   /// Graph kab route ho: EQ, explicit loudness/spatial, ya user ka khud

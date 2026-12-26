@@ -41,7 +41,7 @@ void main() {
       expect(lab.loudComp, 0.65);
       expect(lab.loudBassDb, 6, reason: 'bass proportional, cap +6');
       final c = lab.nativeConfig();
-      expect(c['inputGain'], 9, reason: 'Android/Linux poora boost limiter guard se');
+      expect(c['inputGain'], closeTo(6, 0.05), reason: '4.0.2 hard net ceiling +12: Max boost9+bass6, input 6');
       expect(c['limiterOn'], isTrue);
       expect(c['limiterThreshold'], -3.0);
       expect(c['limiterRatio'], 20.0);
@@ -63,11 +63,11 @@ void main() {
       lab.loudOn = true; // explicit: web graph route kare
       final backend = WebSoundBackend();
       await backend.apply(lab, lab.nativeConfig());
-      expect(backend.lastEq?['preampDb'], AudioLab.guardedBoostCapDb,
-          reason: 'Max +9 web par +8 cap, -3 limiter guard');
+      expect(backend.lastEq?['preampDb'], closeTo(6, 0.05),
+          reason: '4.0.2 hard net ceiling +12: web boost8+bass6, preamp 6');
       final gains = (backend.lastEq?['gains'] as List).cast<double>();
       expect(gains.first, greaterThan(3), reason: 'bass shelf low band par');
-      final html = File('web/index.html').readAsStringSync();
+      final html = File('web/index.html').readAsStringSync().replaceAll('\r\n', '\n');
       expect(html, contains('lim.threshold.value = -3'));
       expect(html, contains('lim.ratio.value = 20'));
     });
@@ -90,14 +90,14 @@ void main() {
       expect(b.lastEq?['enabled'], isFalse);
       IosSoundBackend.labOwnsEq = false;
       IosSoundBackend.loudBassGains = List<double>.filled(IosSoundBackend.bands.length, 0);
-      final m = File('ios/Runner/ByteEQ.m').readAsStringSync();
+      final m = File('ios/Runner/ByteEQ.m').readAsStringSync().replaceAll('\r\n', '\n');
       expect(m, contains('limiterGainFor'), reason: 'native envelope limiter');
       expect(m, contains('0.7079f'), reason: '-3 dB ceiling');
       expect(m, contains('boostGain'));
     });
 
-    test('Windows: headroom par poora boost, ceiling 141 kabhi paar nahi', () {
-      expect(ByteDesktopAudio.boostedVolume(1, 9), closeTo(141.3, 0.5),
+    test('Windows: headroom par poora boost, ceiling 112 kabhi paar nahi', () {
+      expect(ByteDesktopAudio.boostedVolume(1, 9), closeTo(112.2, 0.5),
           reason: 'reference gaana ceiling par, limiter nahi toh yahi guard');
       expect(ByteDesktopAudio.boostedVolume(0.5, 6), closeTo(99.8, 0.5),
           reason: 'loud gaana (normalisation 0.5) poora +6 boost = reference level');
@@ -192,12 +192,12 @@ void main() {
     });
 
     test('adaptive earn wiring: cap lossless tak, stall par notch neeche', () {
-      final src = File('lib/player/byte_handler.dart').readAsStringSync();
+      final src = File('lib/player/byte_handler.dart').readAsStringSync().replaceAll('\r\n', '\n');
       expect(src, contains('cap.index < AudioQuality.lossless.index'),
           reason: 'stable play par lossless tier earn');
-      expect(src, contains('AudioQuality.normal\n        : AudioQuality.high'),
-          reason: 'start adaptive hi rehta hai, seedha lossless nahi');
-      final addons = File('lib/data/addons.dart').readAsStringSync();
+      expect(src, contains('_cap ??= AudioQuality.normal'),
+          reason: '4.0.2: sab platform normal start, seedha high/lossless nahi');
+      final addons = File('lib/data/addons.dart').readAsStringSync().replaceAll('\r\n', '\n');
       expect(addons, contains("'lossless'"), reason: 'addon se lossless maanga jata hai');
     });
   });
@@ -255,13 +255,13 @@ void main() {
     });
 
     test('buffer/preload/adaptive wiring source mein hai', () {
-      final src = File('lib/player/byte_handler.dart').readAsStringSync();
-      expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 10)'),
+      final src = File('lib/player/byte_handler.dart').readAsStringSync().replaceAll('\r\n', '\n');
+      expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 12)'),
           reason: 'rebuffer ke baad zyada slack, ruk-ruk kam');
       expect(src, contains('_rebufferEpisodes'), reason: 'chhote rebuffer bhi cap girayein');
       expect(src, contains('_preloadHealthy'), reason: 'next preload current buffer se compete na kare');
       expect(src, contains('_bufferAheadMs >= 15000'), reason: 'deck preload gate');
-      final dl = File('lib/data/downloads.dart').readAsStringSync();
+      final dl = File('lib/data/downloads.dart').readAsStringSync().replaceAll('\r\n', '\n');
       expect(dl, contains('BackgroundFetchBudget.throttle'), reason: 'aggregate background cap');
     });
   });

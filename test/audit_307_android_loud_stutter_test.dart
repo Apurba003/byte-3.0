@@ -19,8 +19,8 @@ void main() {
     expect(c['limiterOn'], isTrue);
     expect(c['limiterThreshold'], -3.0, reason: 'speaker phatna guard wahi strong');
     expect(c['limiterRatio'], 20.0);
-    expect(c['ratio'], 3.5);
-    expect(c['threshold'], -18.0);
+    expect(c['ratio'], 2.5); // 4.0.2: MBC halka, pumping/distortion kam
+    expect(c['threshold'], -10.0); // 4.0.2: threshold upar, poori mix duck nahi
     expect(lab.loudBassDb, 4.5, reason: 'bass loudness ke saath proportional');
   });
 
@@ -34,10 +34,10 @@ void main() {
 
   test('Android stutter: adaptive normal se shuru, buffer slack zyada', () {
     final src = File('lib/player/byte_handler.dart').readAsStringSync();
-    expect(src, contains('TargetPlatform.android'),
-        reason: 'Android bhi 160 se shuru, stable par 320 earn kare');
-    expect(src, contains('minBufferDuration: Duration(seconds: 90)'));
+    expect(src, contains('_cap ??= AudioQuality.normal'),
+        reason: '4.0.2: sab platform 160 se shuru, stable par 320 earn kare');
+    expect(src, contains('minBufferDuration: Duration(seconds: 120)')); // 4.0.2 buffer bada
     expect(src, contains('bufferForPlaybackDuration: Duration(seconds: 3)'));
-    expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 10)')); // 4.0 rebuffer slack zyada
+    expect(src, contains('bufferForPlaybackAfterRebufferDuration: Duration(seconds: 12)')); // 4.0.2 rebuffer slack zyada
   });
 }

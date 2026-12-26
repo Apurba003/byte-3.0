@@ -218,8 +218,8 @@ void main() {
       final g = mpvFilterGraph(lab);
       expect(g, contains('lowshelf=f='));
       expect(g, contains('equalizer=f='));
-      expect(g, contains('pan=stereo|c0=0.99*c0+-0.14*c1|c1=-0.10*c0+0.69*c1')); // 4.0 spatial Wide matrix + balance
-      expect(g, contains('adelay=delays=0|4S')); // Haas
+      expect(g, contains('pan=stereo|c0=0.99*c0+-0.11*c1|c1=-0.08*c0+0.70*c1')); // 4.0.2 spatial Wide gentler matrix + balance
+      expect(g, contains('adelay=delays=0|2S')); // 4.0.2 Haas aadha
       expect(g, contains('acompressor='));
       expect(g, contains('alimiter=limit=0.71')); // 3.0.3 -3 dB ceiling
       expect(g, contains('aecho='));

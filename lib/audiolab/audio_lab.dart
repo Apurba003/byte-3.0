@@ -671,12 +671,29 @@ class AudioLab extends ChangeNotifier {
   // [stackedBandCapDb] (pehle native par koi cap nahi tha, web/iOS
   // par 15), (2) input gain aisa ki combined curve ka net peak
   // ceiling se upar na jaye. Ceiling normal loudness ko nahi kaatti:
-  // Punchy (+6 boost, +4.5 bass = 10.5 net) aur Max (+8/+6) waisi hi
-  // rahe; guard sirf tab kaatta hai jab stacking/manual preamp net
-  // peak ko loudness allowance se bhi upar dhakele. -3 dB limiter
-  // aakhri suraksha waisa hi on rehta hai.
+  // Punchy (+6 boost, +4.5 bass = 10.5 net) waisi hi rahe.
+  // 4.0.2 (Apu: kuch gaano mein bohot noise): allowance boost+bass
+  // ke saath badhti thi, isliye Max/manual boost par net peak
+  // +15..+18 dB tak limiter/MBC mein ghusta tha — wahi pumping aur
+  // distortion wala noise tha. Ab hard ceiling [stackedHardCeilingDb]:
+  // usse upar ka boost input gain se kat jata hai (bass proportional
+  // waisa hi), -3 dB limiter aakhri suraksha waisa hi on rehta hai.
   static const stackedBandCapDb = 12.0;
   static const stackedNetCeilingDb = 10.5;
+  static const stackedHardCeilingDb = 12.0;
+
+  /// 4.0.2 subsonic taper: bass shelf DC tak boost karta tha — 25 Hz
+  /// ke neeche ka rumble/noise phone speaker par sirf excursion
+  /// distortion (phatna) aur MBC/limiter pumping deta hai, sunaai
+  /// nahi deta. Positive band gain 36 Hz ke neeche dheere-dheere
+  /// ghatao (18 Hz par zero), cut waisa hi rahe.
+  static double subsonicTaper(double f) {
+    if (f >= 36) return 1;
+    if (f <= 18) return 0;
+    return math.log(f / 18) / math.ln2; // 18->0, 36->1 (ek octave)
+  }
+
+  static double taperedGain(double gainDb, double f) => gainDb > 0 ? gainDb * subsonicTaper(f) : gainDb;
 
   /// EQ (on ho toh) + correction + loudness bass, teeno ki mili curve
   /// ka sabse bada boost (dB, kam se kam 0).
@@ -695,7 +712,10 @@ class AudioLab extends ChangeNotifier {
   /// loudness par true hai (bass shelf wahi band gains mein jaata hai).
   double guardedInputGainDb({double boostDb = 0, bool includeBass = true}) {
     final base = effectivePreamp + correctionPreampDb + boostDb;
-    final ceiling = math.max(stackedNetCeilingDb, boostDb + (includeBass ? loudBassDb : 0.0));
+    final ceiling = math.min(
+      math.max(stackedNetCeilingDb, boostDb + (includeBass ? loudBassDb : 0.0)),
+      stackedHardCeilingDb,
+    );
     return math.min(base, ceiling - stackedPeakDb(includeBass: includeBass));
   }
 
@@ -741,25 +761,31 @@ class AudioLab extends ChangeNotifier {
   SpatialParams get spatialParams {
     if (!spatialOn) return (width: 1.0, haasMs: 0.0, room: 0.0, compDb: 0.0, rotateHz: 0.0, rotateDepth: 0.0);
     final s = spatialStrength;
-    final width = 1 + 0.8 * s;
+    // 4.0.2 (noise): side signal mein hi hiss aur codec artifacts
+    // sabse zyada hote hain — width 0.8->0.65 coefficient (default
+    // Wide 1.32->1.26), Haas aadha (comb-filter notch upar khisak
+    // gaya, speaker par phasiness kam), room wet kam (dry ke upar
+    // judta tha, peaks aur noise tail dono badhte the), 8D depth
+    // 0.95->0.8 (ek side ka peak boost kam).
+    final width = 1 + 0.65 * s;
     final haasMs = switch (spatialMode) {
-      SpatialMode.wide => 0.2 * s,
-      SpatialMode.concert => 0.45 * s,
-      SpatialMode.threeD => 0.6 * s,
-      SpatialMode.eightD => 0.45 * s,
+      SpatialMode.wide => 0.1 * s,
+      SpatialMode.concert => 0.25 * s,
+      SpatialMode.threeD => 0.35 * s,
+      SpatialMode.eightD => 0.25 * s,
       SpatialMode.off => 0.0,
     };
     final room = switch (spatialMode) {
-      SpatialMode.concert => 0.22 * s,
-      SpatialMode.threeD => 0.34 * s,
-      SpatialMode.eightD => 0.18 * s,
+      SpatialMode.concert => 0.15 * s,
+      SpatialMode.threeD => 0.24 * s,
+      SpatialMode.eightD => 0.12 * s,
       _ => 0.0,
     };
     final compDb = -10 * math.log((1 + width * width) / 2) / math.ln10;
     // 8D: slow L-R rotation (ek chakkar ~12 second), depth strength se.
     // Strength 0 = rotation bilkul band (hz/depth dono 0).
     final rotateHz = spatialMode == SpatialMode.eightD && s > 0 ? 0.08 : 0.0;
-    final rotateDepth = spatialMode == SpatialMode.eightD ? 0.95 * s : 0.0;
+    final rotateDepth = spatialMode == SpatialMode.eightD ? 0.8 * s : 0.0;
     return (width: width, haasMs: haasMs, room: room, compDb: compDb, rotateHz: rotateHz, rotateDepth: rotateDepth);
   }
 
@@ -913,11 +939,14 @@ class AudioLab extends ChangeNotifier {
     final gains = [
       for (var i = 0; i < b.gains.length; i++)
         double.parse(
-          ((eqOn ? b.gains[i] : 0) +
-                  (bass.g > 0 ? EqMath.nodeDb(bass, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i])) : 0) +
-                  (corr.isEmpty ? 0 : EqMath.curveDb(corr, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i]))))
-              .clamp(-stackedBandCapDb, stackedBandCapDb)
-              .toStringAsFixed(2),
+          taperedGain(
+            ((eqOn ? b.gains[i] : 0) +
+                    (bass.g > 0 ? EqMath.nodeDb(bass, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i])) : 0) +
+                    (corr.isEmpty ? 0 : EqMath.curveDb(corr, math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i]))))
+                .clamp(-stackedBandCapDb, stackedBandCapDb)
+                .toDouble(),
+            math.sqrt((i == 0 ? EqMath.minF : b.cutoffs[i - 1]) * b.cutoffs[i]),
+          ).toStringAsFixed(2),
         ),
     ];
     return {
@@ -927,11 +956,21 @@ class AudioLab extends ChangeNotifier {
       'loudBassDb': loudBassDb,
       'inputGain': guardedInputGainDb(boostDb: ld ? loudBoost : 0),
       'mbcOn': ld,
-      'ratio': 1 + loudComp * 5,
-      'threshold': -6 - loudComp * 24,
+      // 4.0.2 (noise): pehle threshold Punchy par -18 dB / ratio 3.5
+      // tha — input boost ke baad poora gaana threshold ke upar rehta
+      // tha, MBC har kick par poori mix ko duck karta tha (pumping,
+      // hiss upar-neeche, bass waveform distortion). Ab threshold
+      // upar (-10 Punchy) aur ratio halka (2.5): MBC sirf peaks
+      // taame, loudness boost+limiter se waisi hi mile. Makeup gain
+      // kahin nahi hai (postGain 0), isliye quiet hisse boost se
+      // zyada nahi uthte.
+      'ratio': 1 + loudComp * 3,
+      'threshold': -5 - loudComp * 10,
       // Spatial widening peaks badha sakta hai, isliye limiter guard
       // spatial on hone par bhi hamesha on (compDb ke upar dusri suraksha).
-      'limiterOn': eqOn || ld || correctionOn || (spatialOn && !mono),
+      // 4.0.2: reverb/crossfeed akele on hon tab bhi limiter on —
+      // wet/mix peaks bina guard ke clip kar sakte the.
+      'limiterOn': eqOn || ld || correctionOn || (spatialOn && !mono) || reverbOn || xfOn,
       'spOn': spatialOn,
       'spWidth': spatialParams.width,
       'spHaasMs': spatialParams.haasMs,
@@ -969,8 +1008,10 @@ class AudioLab extends ChangeNotifier {
     int mb(double lin) => (2000 * math.log(lin) / math.ln10).round();
     return {
       'roomLevel': mb(dry).clamp(-9000, 0),
-      'reverbLevel': mb(wetMix * 2).clamp(-9000, 2000),
-      'reflectionsLevel': mb(wetMix).clamp(-9000, 1000),
+      // 4.0.2: wet level kabhi 0 mB se upar nahi — pehle slider max
+      // par +20 dB tak ja sakta tha, limiter ke baad bhi phat sakta tha.
+      'reverbLevel': mb(wetMix * 2).clamp(-9000, 0),
+      'reflectionsLevel': mb(wetMix).clamp(-9000, 0),
       'decayTime': (300 + d('rvSize') * 5700).round().clamp(100, 20000),
       'decayHFRatio': (1500 - d('rvDamping') * 1300).round().clamp(100, 2000),
       'reflectionsDelay': d('rvPreDelay').round().clamp(0, 300),

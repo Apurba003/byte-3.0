@@ -13,10 +13,10 @@ import 'package:flutter_test/flutter_test.dart';
 // continuity), glass blur budget (hilti surface par live blur nahi),
 // seek har frame interpolate, har cheez animated, reduce-motion respect.
 void main() {
-  test('version 4.0.1 hai, pubspec 4.0.1+401, credit Apurba Laskar', () {
-    expect(Brand.version, '4.0.1');
+  test('version 4.0.2 hai, pubspec 4.0.2+402, credit Apurba Laskar', () {
+    expect(Brand.version, '4.0.2');
     expect(Brand.owner, 'Apurba Laskar');
-    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 4.0.1+401'));
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: 4.0.2+402'));
   });
 
   testWidgets('spring physics: overshoot, settle, velocity continuity, reduce instant', (t) async {
@@ -213,7 +213,7 @@ void main() {
   });
 
   test('wiring: har surface spring/budget/seek interpolation use kare', () {
-    String read(String p) => File(p).readAsStringSync();
+    String read(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n'); // Windows CRLF checkout
     final shell = read('lib/ui/shell.dart');
     expect(shell, contains('ByteMotion.springTo(bar'), reason: 'bar fold physics spring');
     expect(shell, contains('moving: moving'), reason: 'hilta bar blur band');

@@ -36,7 +36,8 @@ void main() {
     expect(c['limiterOn'], isTrue, reason: 'bass+boost clip na kare');
     final gains = (c['gains'] as List).cast<double>();
     final cutoffs = (c['cutoffs'] as List).cast<double>();
-    expect(gains.first, greaterThan(2.5), reason: 'sabse neeche band par poora bass');
+    expect(gains.first, greaterThan(1.0), reason: '4.0.2 subsonic taper: sabse neeche band ghata hua');
+    expect(gains.first, lessThan(2.5), reason: 'rumble boost band hai, bass 40Hz+ par poora');
     expect(gains.last.abs(), lessThan(0.1), reason: 'treble untouched');
     // Bass sirf low end: 1 kHz ke upar lagbhag kuch nahi.
     final mid = gains[cutoffs.indexWhere((f) => f > 1000)];
@@ -74,12 +75,12 @@ void main() {
     final gains = (backend.lastEq?['gains'] as List).cast<double>();
     expect(gains.first, greaterThan(2.5), reason: '32 Hz band par bass shelf');
     expect(gains.last.abs(), lessThan(0.1));
-    expect(backend.lastEq?['preampDb'], 6, reason: 'loudness boost preamp mein');
+    expect(backend.lastEq?['preampDb'], closeTo(6, 0.05), reason: 'loudness boost preamp mein');
     lab.loudBoost = 8;
     await backend.apply(lab, lab.nativeConfig());
     final g2 = (backend.lastEq?['gains'] as List).cast<double>();
     expect(g2.first, greaterThan(gains.first), reason: 'boost badha toh bass badha');
-    expect(backend.lastEq?['preampDb'], 8, reason: '4.0 web boost max-safe cap +8, limiter guard ke saath');
+    expect(backend.lastEq?['preampDb'], closeTo(6, 0.05), reason: '4.0.2 hard net ceiling +12: boost8+bass6 par preamp 6');
     lab.loudOn = false;
     lab.eqOn = false;
     await backend.apply(lab, lab.nativeConfig());

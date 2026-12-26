@@ -208,7 +208,9 @@ void main() {
     // Correction curve mein judta hai = Android gains/web/iOS/mpv sab par.
     expect(lab.correctionOn, isTrue);
     final gains = lab.nativeConfig()['gains'] as List;
-    expect((gains.first as num).toDouble(), greaterThan(3));
+    // 4.0.2 subsonic taper: sabse neeche band ghata, bass band poora.
+    expect((gains.first as num).toDouble(), lessThan(3));
+    expect(gains.cast<num>().reduce((a, b) => a > b ? a : b), greaterThan(3));
     expect((gains.last as num).toDouble(), lessThan(-2));
     expect(lab.nativeConfig()['limiterOn'], isTrue);
     expect(WebSoundBackend.ownsGraph(lab), isTrue);

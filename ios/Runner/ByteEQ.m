@@ -124,7 +124,7 @@ static void computeCoefficients(TapState *s) {
     double f = gFreq[i], g = gGain[i];
     if (g > maxGain) maxGain = (float)g;
     if (f <= 0 || f >= s->rate / 2.0) f = fmin(fmax(f, 20.0), s->rate / 2.0 - 100.0);
-    const double Q = 1.1;
+    const double Q = 1.41; // 4.0.2: padosi band overlap kam, cascade overshoot kam
     double A = pow(10.0, g / 40.0);
     double w0 = 2.0 * M_PI * f / s->rate;
     double alpha = sin(w0) / (2.0 * Q);
@@ -153,13 +153,22 @@ static void computeCoefficients(TapState *s) {
 }
 
 // 4.0 limiter guard: -3 dB ceiling envelope limiter (Android/web
-// guard jaisa: attack ~0.5 ms, release ~120 ms). Peak envelope
-// follow karke gain ghataata hai, taaki boost+bass speaker na phaade.
+// guard jaisa). Peak envelope follow karke gain ghataata hai, taaki
+// boost+bass speaker na phaade.
+// 4.0.2 (noise): attack tez (0.5->0.2 ms, transient overshoot kam)
+// aur release lamba (120->200 ms, pumping/gain-riding distortion
+// kam). Overshoot ab hard clamp ki jagah soft clip se rukta hai.
+static inline float softClipf(float v) {
+  float a = fabsf(v);
+  if (a <= 0.85f) return v;
+  float y = 0.85f + 0.14f * tanhf((a - 0.85f) / 0.14f);
+  return v < 0 ? -y : y;
+}
 static inline float limiterGainFor(TapState *s, float peak) {
   const float ceiling = 0.7079f; // -3 dB
   double rate = s->rate > 0 ? s->rate : 44100.0;
-  float atk = 1.0f - expf((float)(-1.0 / (0.0005 * rate)));
-  float rel = 1.0f - expf((float)(-1.0 / (0.12 * rate)));
+  float atk = 1.0f - expf((float)(-1.0 / (0.0002 * rate)));
+  float rel = 1.0f - expf((float)(-1.0 / (0.2 * rate)));
   float coeff = peak > s->limEnv ? atk : rel;
   s->limEnv += coeff * (peak - s->limEnv);
   float target = s->limEnv > ceiling ? ceiling / s->limEnv : 1.0f;
@@ -249,7 +258,9 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
   int chRun = monoOn || balMilli != 0;
   // 4.0 loudness: boost EQ ke baad, phir -3 dB limiter guard.
   float boost = eqRun ? s->boostGain : 1.0f;
-  int limOn = eqRun && boost > 1.001f;
+  // 4.0.2: limiter EQ ke saath hamesha — pehle sirf boost par tha,
+  // EQ/correction boost akele bina guard ke hard clip kar sakta tha.
+  int limOn = eqRun;
   if (!eqRun && !hpOn && !chRun) return;
   float pre = eqRun ? s->preamp : 1.0f;
   CMItemCount frames = *numberFramesOut;
@@ -277,7 +288,7 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
         float g = limOn ? limiterGainFor(s, peak) : 1.0f;
         for (int c = 0; c < chs; c++) {
           float v = vs[c] * g;
-          if (limOn) v = fmaxf(-1.0f, fminf(1.0f, v));
+          if (limOn) v = softClipf(v); // 4.0.2: hard clamp nahi
           d[f * buf->mNumberChannels + c] = v;
         }
         if (chRun && buf->mNumberChannels == 2) channelStage(&d[f * 2], &d[f * 2 + 1], gl, gr, monoOn);
@@ -289,7 +300,7 @@ static void tapProcess(MTAudioProcessingTapRef tap, CMItemCount numberFrames, MT
         if (eqRun) v = runChain(s, c, v);
         if (hpOn) v = runHighPass(s, c, v);
         v *= boost;
-        if (limOn) v = fmaxf(-1.0f, fminf(1.0f, v * limiterGainFor(s, fabsf(v))));
+        if (limOn) v = softClipf(v * limiterGainFor(s, fabsf(v)));
         d[f] = v;
       }
     }

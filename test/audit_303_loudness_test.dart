@@ -62,9 +62,9 @@ void main() {
 
     test('boosted volume: volume ceiling 141, headroom par poora boost (4.0)', () {
       expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
-      expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(141.3, 0.5));
-      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: '4.0 headroom-aware: loud gaane ko poora boost, ceiling 141');
-      expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(141.3, 0.5), reason: 'slider 12 dB capped to effective 3 on Windows');
+      expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(112.2, 0.5)); // 4.0.2: ceiling +1 dB, bina limiter hard clip nahi
+      expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: '4.0 headroom-aware: loud gaane ko poora boost, ceiling 112');
+      expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(112.2, 0.5), reason: 'slider 12 dB capped to effective +1 on Windows (4.0.2 noise fix)');
       expect(ByteDesktopAudio.boostedVolume(0, 6), 0);
     });
   });

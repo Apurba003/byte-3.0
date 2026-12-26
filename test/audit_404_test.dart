@@ -98,11 +98,10 @@ void main() {
       expect(g, lessThanOrEqualTo(AudioLab.stackedBandCapDb));
       expect(g, greaterThanOrEqualTo(-AudioLab.stackedBandCapDb));
     }
-    // Net peak (band cap ke baad bhi) ceiling se upar na jaye:
-    // inputGain + capped peak <= max(10.5, boost+bass) = 18 yaha,
-    // par asal guard input ko pehle wale hisaab se kaafi neeche laye.
+    // Net peak hard ceiling se upar na jaye (4.0.2: +12, pehle
+    // boost+bass allowance se +18 tak jaata tha).
     final input = (c['inputGain'] as num).toDouble();
-    expect(input + AudioLab.stackedBandCapDb, lessThanOrEqualTo(18.01));
+    expect(input + lab.stackedPeakDb(), lessThanOrEqualTo(AudioLab.stackedHardCeilingDb + 0.01));
     expect(input, lessThan(0), reason: 'stacked max par auto-preamp strong ho');
     expect(c['limiterOn'], isTrue);
     // Web/iOS band gains bhi cap mein.

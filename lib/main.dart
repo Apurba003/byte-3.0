@@ -172,13 +172,17 @@ Future<void> main() async {
   // is rate-capped; while the song is buffering the cap tightens so
   // playback recovers first. Paused/local playback = full speed.
   // 4.0: cap aggregate hai (BackgroundFetchBudget) — sab background
-  // fetch milke 128 KB/s (buffering par 48) se upar nahi ja sakte.
+  // fetch milke cap se upar nahi ja sakte.
+  // 4.0.2 (ruk-ruk): cap aur tight — 64 KB/s streaming par,
+  // buffering par sirf 16 KB/s. Pehle 128 KB/s background fetch
+  // slow net par bajte gaane (40 KB/s @320) ko hi bhooka rakhta tha.
+  // Playback pehle, download baad mein.
   downloads.playbackStreaming = () => handler.streamingNow;
   fetchToFileRateCap = () => !handler.streamingNow
       ? 0
       : handler.bufferingNow
-          ? 48 * 1024
-          : 128 * 1024;
+          ? 16 * 1024
+          : 64 * 1024;
   final stats = ListeningStats();
   await stats.open();
   // Byte 1.0 users: "member since" = their first played song.

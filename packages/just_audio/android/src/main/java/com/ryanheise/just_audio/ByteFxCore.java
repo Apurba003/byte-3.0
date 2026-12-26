@@ -72,6 +72,21 @@ public final class ByteFxCore {
     public ByteFxCore(int sampleRate) { this.sampleRate = Math.max(8000, sampleRate); }
 
     static float targetGainL(Params p) { return p.balance > 0 ? 1f - p.balance : 1f; }
+
+    /**
+     * 4.0.2 (Apu: kuch gaano mein bohot noise): spatial width/room/8D
+     * peaks ko 1.0 ke upar le ja sakte hain, aur 16-bit path par woh
+     * DynamicsProcessing limiter se PEHLE hard clip ho jata tha —
+     * limiter phate hue signal ko saaf nahi kar sakta. Yeh soft
+     * ceiling (knee 0.85, asymptote 0.99) sirf spatial stage ke
+     * peaks ko naram rakhta hai; neutral/mono/balance path untouched.
+     */
+    static float softCeil(float x) {
+        float a = Math.abs(x);
+        if (a <= 0.85f) return x;
+        float y = 0.85f + 0.14f * (float) Math.tanh((a - 0.85f) / 0.14f);
+        return x < 0 ? -y : y;
+    }
     static float targetGainR(Params p) { return p.balance < 0 ? 1f + p.balance : 1f; }
 
     /** Processes interleaved stereo float samples in place. */
@@ -88,7 +103,7 @@ public final class ByteFxCore {
         final int haasDelay = p.mono ? 0 : Math.max(0, Math.min(63, Math.round(p.spatialHaasMs / 1000f * sampleRate)));
         final int roomTapL = Math.min(16000, Math.round(0.073f * sampleRate));
         final int roomTapR = Math.min(16000, Math.round(0.131f * sampleRate));
-        final float roomA = (float) (1.0 - Math.exp(-2.0 * Math.PI * 3600.0 / sampleRate));
+        final float roomA = (float) (1.0 - Math.exp(-2.0 * Math.PI * 2800.0 / sampleRate)); // 4.0.2: room tail mein hiss kam
         final float sL0 = gL, sR0 = gR, sM0 = monoMix, sX0 = xf, sW0 = spW, sRoom0 = spRoom;
         for (int i = 0; i < frames; i++) {
             final float t = frames <= 1 ? 1f : (float) i / (frames - 1);
@@ -123,9 +138,14 @@ public final class ByteFxCore {
                 if (cRoom > 0.001f) {
                     roomLp += roomA * (mid - roomLp);
                     final float fb = roomBuf[(roomPos - roomTapR + 16384) & 16383];
-                    roomBuf[roomPos] = roomLp + 0.32f * fb;
-                    nl += cRoom * roomBuf[(roomPos - roomTapL + 16384) & 16383];
-                    nr += cRoom * fb;
+                    // 4.0.2: feedback 0.32->0.24 (tail chhota, noise
+                    // build-up kam) aur dry compensation — pehle wet
+                    // dry ke upar bina ghataaye judta tha, peaks
+                    // 1.0 paar karke hard clip hote the.
+                    roomBuf[roomPos] = roomLp + 0.24f * fb;
+                    final float dry = 1f - 0.5f * cRoom;
+                    nl = nl * dry + cRoom * roomBuf[(roomPos - roomTapL + 16384) & 16383];
+                    nr = nr * dry + cRoom * fb;
                     roomPos = (roomPos + 1) & 16383;
                 }
                 l = nl; r = nr;
@@ -143,7 +163,7 @@ public final class ByteFxCore {
                 final float pan = (float) Math.sin(rotatePhase) * depth; // -1..1
                 final float gl = (float) Math.sqrt(Math.max(0.02f, 0.5f * (1f - pan)));
                 final float gr = (float) Math.sqrt(Math.max(0.02f, 0.5f * (1f + pan)));
-                final float norm = 1.4142f; // centre par level wahi rahe
+                final float norm = 1.26f; // 4.0.2: pehle 1.4142 ek side ko +2.9 dB deta tha (clip); ab +1.5 dB max, soft ceiling guard
                 l *= gl * norm;
                 r *= gr * norm;
             }
@@ -152,6 +172,12 @@ public final class ByteFxCore {
                 final float m = 0.5f * (l + r);
                 l = l + (m - l) * cm;
                 r = r + (m - r) * cm;
+            }
+            // 4.0.2: soft ceiling sirf jab spatial/8D peaks badha
+            // sakta ho; baaki path bilkul untouched (purity waisi).
+            if (cw > 1.001f || cRoom > 0.001f || haasDelay > 0 || (p.rotateHz > 0.001f && !p.mono)) {
+                l = softCeil(l);
+                r = softCeil(r);
             }
             buf[2 * i] = l * cgL;
             buf[2 * i + 1] = r * cgR;

@@ -69,6 +69,6 @@ void main() {
     expect(html, contains('saavncdn'));
     expect(html, contains("el.crossOrigin = 'anonymous'"));
     // EQ off par graph flat hota hai, element route nahi hota pehle se.
-    expect(html, contains('state.enabled ? (state.gains[i] || 0) : 0'));
+    expect(html, contains('state.enabled ? g : 0')); // 4.0.2 gain clamp ke baad
   });
 }

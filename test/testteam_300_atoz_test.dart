@@ -12,10 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Byte 3.0 brand', () {
-    test('naam, credit aur version 4.0.1', () {
+    test('naam, credit aur version 4.0.2', () {
       expect(Brand.appName, 'Byte');
       expect(Brand.owner, 'Apurba Laskar');
-      expect(Brand.version, '4.0.1');
+      expect(Brand.version, '4.0.2');
     });
   });
 
@@ -73,11 +73,12 @@ void main() {
       expect(c['eqOn'], isTrue);
       final gains = (c['gains'] as List).cast<double>();
       expect(gains.length, 32);
-      expect(gains.first, greaterThan(3), reason: 'sabse neeche wala band boost');
+      expect(gains.first, greaterThan(2), reason: '4.0.2 subsonic taper: sabse neeche band ghata');
+      expect(gains.reduce((a, b) => a > b ? a : b), greaterThan(3), reason: 'bass band boost poora');
       lab.eqOn = false;
       final off = (lab.nativeConfig()['gains'] as List).cast<double>();
       // EQ off par loudness bass shelf rehta hai (3.0.2); dono off = flat.
-      expect(off.first, greaterThan(2.5), reason: 'EQ off, loudness bass on');
+      expect(off.first, greaterThan(1), reason: 'EQ off, loudness bass on (subsonic taper)');
       lab.loudOn = false;
       expect((lab.nativeConfig()['gains'] as List).cast<double>(), everyElement(0), reason: 'EQ+loudness off = koi gain nahi');
     });
@@ -101,7 +102,7 @@ void main() {
       final after = lab.nativeConfig();
       expect(after['mbcOn'], isTrue);
       expect(after['limiterOn'], isTrue, reason: 'loud kabhi clip na kare');
-      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(9, 0.01), reason: '4.0 Max +9 dB limiter guard ke saath');
+      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(6, 0.05), reason: '4.0.2 Max net ceiling +12: input 6, bass +6');
       expect(after['threshold'] as num, lessThan(before['threshold'] as num));
     });
 
