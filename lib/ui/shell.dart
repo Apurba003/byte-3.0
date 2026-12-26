@@ -47,6 +47,7 @@ class Shell extends StatefulWidget {
 class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   static ShellState? current;
   int index = 0;
+  final Set<int> _visited = {0}; // 4.0.3 lazy tab build: sirf visited tab bane, keep-alive
   double _tabDir = 1; // tab slide ki disha (aage/peeche)
   final navKeys = List.generate(4, (_) => GlobalKey<NavigatorState>());
   final observers = List.generate(4, (_) => _DepthObserver());
@@ -236,7 +237,10 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       return;
     }
     _tabDir = i > index ? 1 : -1;
-    setState(() => index = i);
+    setState(() {
+      index = i;
+      _visited.add(i);
+    });
     _updateBar();
   }
 
@@ -267,10 +271,22 @@ class ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 820;
-    final stack = IndexedStack(
-      index: index,
+    // 4.0.3 tab crossfade + lazy build: visited tab hi bane (keep-
+    // alive Stack mein), jaane wala fade/scale/slide out, aane wala
+    // in — IndexedStack mein outgoing dikhta hi nahi tha.
+    final stack = Stack(
       children: [
-        for (var i = 0; i < 4; i++) HeroMode(enabled: i == index, child: TabTransition(active: i == index, direction: _tabDir, child: _tab(i))),
+        for (var i = 0; i < 4; i++)
+          if (_visited.contains(i))
+            Positioned.fill(
+              child: HeroMode(
+                enabled: i == index,
+                child: ExcludeSemantics(
+                  excluding: i != index,
+                  child: TabTransition(active: i == index, direction: _tabDir, child: _tab(i)),
+                ),
+              ),
+            ),
       ],
     );
     return PopScope(
@@ -344,7 +360,12 @@ class FloatingBar extends StatelessWidget {
       builder: (context, song, _) {
         final hasSong = song != null;
         final h = (hasSong ? 64 + 8 + 56 : 64) + 10 + bottom;
-        return SizedBox(
+        // 4.0.3: mini aane par bar AnimatedSize se naram badhe.
+        return AnimatedSize(
+          duration: ByteMotion.dur(context, ByteMotion.content),
+          curve: ByteMotion.gentle,
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
           height: h.toDouble(),
           child: LayoutBuilder(
             builder: (context, c) {
@@ -464,6 +485,7 @@ class FloatingBar extends StatelessWidget {
               );
             },
           ),
+          ),
         );
       },
     );
@@ -535,9 +557,24 @@ class _TabRowState extends State<_TabRow> with SingleTickerProviderStateMixin {
                     curve: ByteMotion.fade,
                     opacity: pos >= 0 ? 1 : 0,
                     child: DecoratedBox(
+                      // 4.0.3 nav lens: glass edge + sheen gradient.
                       decoration: BoxDecoration(
-                        color: p.accent.withValues(alpha: 0.11),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            p.accent.withValues(alpha: 0.16),
+                            p.accent.withValues(alpha: 0.08),
+                          ],
+                        ),
                         borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.55),
+                          width: 0.7,
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 3)),
+                        ],
                       ),
                     ),
                   ),
@@ -579,8 +616,9 @@ class _TabRowState extends State<_TabRow> with SingleTickerProviderStateMixin {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              ShellState.tabs[i].$3,
+                            AnimatedDefaultTextStyle(
+                              duration: ByteMotion.dur(context, ByteMotion.content),
+                              curve: ByteMotion.fade,
                               style: BT.tab.copyWith(
                                 color: i == index
                                     ? p.accent
@@ -592,6 +630,7 @@ class _TabRowState extends State<_TabRow> with SingleTickerProviderStateMixin {
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                               ),
+                              child: Text(ShellState.tabs[i].$3),
                             ),
                           ],
                         ),
@@ -684,14 +723,62 @@ class _SideBar extends StatelessWidget {
 }
 
 /// The floating glass pill showing the song playing.
-class MiniPlayer extends StatelessWidget {
+class MiniPlayer extends StatefulWidget {
   final bool compact;
 
   /// Bar fold ho raha hai: glass ka live blur band (budget).
   final bool moving;
   const MiniPlayer({super.key, this.compact = false, this.moving = false});
   @override
+  State<MiniPlayer> createState() => _MiniPlayerState();
+}
+
+class _MiniPlayerState extends State<MiniPlayer> with SingleTickerProviderStateMixin {
+  // 4.0.3 drag-follow mini: ungli ke saath khisake (translate/scale),
+  // chhodne par spring wapas ya threshold par skip/open. Aane par
+  // slide+fade appear bhi yahi controller deta hai.
+  late final AnimationController _c = AnimationController.unbounded(vsync: this, value: 0);
+  final ValueNotifier<Offset> _drag = ValueNotifier(Offset.zero);
+  bool _appeared = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_appeared) return;
+    _appeared = true;
+    if (ByteMotion.reduced(context)) {
+      _c.value = 1;
+    } else {
+      _c.value = 0;
+      ByteMotion.springTo(_c, 1, spring: ByteMotion.springGentle);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _drag.dispose();
+    super.dispose();
+  }
+
+  void _springBack() {
+    final from = _drag.value;
+    if (from == Offset.zero || ByteMotion.reduced(context)) {
+      _drag.value = Offset.zero;
+      return;
+    }
+    final anim = AnimationController.unbounded(vsync: this, value: 1);
+    anim.addListener(() {
+      _drag.value = from * anim.value.clamp(0.0, 1.0);
+    });
+    ByteMotion.springTo(anim, 0, spring: ByteMotion.springSnappy)
+        .whenCompleteOrCancel(anim.dispose);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final compact = widget.compact;
+    final moving = widget.moving;
     final p = Services.i.player;
     // 1.4.1: always white text on a near-solid, darkened cover-colour tint
     // (frosted behind it), so it reads over white pages and busy covers alike.
@@ -704,15 +791,41 @@ class MiniPlayer extends StatelessWidget {
         return GestureDetector(
           key: const ValueKey('mini'),
           onTap: () => NowPlayingScreen.open(context),
+          onVerticalDragUpdate: (d) {
+            if (ByteMotion.reduced(context)) return;
+            _drag.value = Offset(_drag.value.dx, (_drag.value.dy + d.delta.dy).clamp(-90.0, 24.0));
+          },
           onVerticalDragEnd: (d) {
-            if ((d.primaryVelocity ?? 0) < -200) NowPlayingScreen.open(context);
+            final v = d.primaryVelocity ?? 0;
+            final dy = _drag.value.dy;
+            _drag.value = Offset(_drag.value.dx, 0);
+            if (v < -200 || dy < -44) NowPlayingScreen.open(context);
+          },
+          onHorizontalDragUpdate: (d) {
+            if (ByteMotion.reduced(context)) return;
+            _drag.value = Offset((_drag.value.dx + d.delta.dx).clamp(-96.0, 96.0), _drag.value.dy);
           },
           onHorizontalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
-            if (v < -300) p.skipToNext();
-            if (v > 300) p.skipToPrevious();
+            final dx = _drag.value.dx;
+            _springBack();
+            if (v < -300 || dx < -56) p.skipToNext();
+            if (v > 300 || dx > 56) p.skipToPrevious();
           },
-          child: MiniGlass(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_c, _drag]),
+            builder: (context, child) {
+              final appear = _c.value.clamp(0.0, 1.0);
+              final drag = _drag.value;
+              return Opacity(
+                opacity: appear,
+                child: Transform.translate(
+                  offset: Offset(drag.dx, drag.dy + 18 * (1 - appear)),
+                  child: Transform.scale(scale: 1 - drag.dx.abs() / 2400, child: child),
+                ),
+              );
+            },
+            child: MiniGlass(
             url: it.thumbAt(226),
             moving: moving,
             child: Stack(
@@ -767,6 +880,7 @@ class MiniPlayer extends StatelessWidget {
                 ),
                 const Positioned(left: 22, right: 22, bottom: 2, child: _MiniProgress(color: Colors.white)),
               ],
+            ),
             ),
           ),
         );

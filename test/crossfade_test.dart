@@ -18,10 +18,11 @@ void main() {
     expect(p.prepareAt(10000), 0);
   });
 
-  test('equal-power curve: loudness stays even through the fade', () {
+  test('equal-power curve sum-normalized: overlap sum <= 1 (4.0.3 noise)', () {
     for (var i = 0; i <= 10; i++) {
       final (o, n) = CrossfadePlan.volumes(i / 10);
-      expect(o * o + n * n, closeTo(1, 1e-9));
+      expect(o + n, lessThanOrEqualTo(1.0001));
+      expect(o * o + n * n, lessThanOrEqualTo(1.0001));
     }
     expect(CrossfadePlan.volumes(0), (1.0, 0.0));
     final (o1, n1) = CrossfadePlan.volumes(1);
@@ -39,7 +40,7 @@ void main() {
   test('loudness normalisation: quiet boosted, loud turned down, one level', () {
     // No headroom shaved (3.0.1): reference sits at full 1.0 = web loud
     // on Android/Windows too, quiet songs come up, never clip.
-    expect(normalisationGain(null), 1.0);
+    expect(normalisationGain(null), 0.71, reason: '4.0.3 unknown loudness -3dB, phatna band');
     expect(normalisationGain(0), 1.0);
     expect(normalisationGain(-1), 1.0, reason: 'quiet song boosted to full');
     expect(normalisationGain(-12), 1.0, reason: 'boost capped, never > 1');

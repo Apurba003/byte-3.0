@@ -174,15 +174,19 @@ const reverbPresets = <ReverbPreset, Map<String, double>>{
 
 enum LoudMode { gentle, punchy, night, max }
 
+// 4.0.3 (Apu: awaaz fat fat, koi noise nahi): default hotness kam —
+// pehle Punchy +6/bass+4.5 net 10.5 limiter/MBC ko har peak par
+// phadta tha. Ab Punchy net ~7, baaki mode bhi naram; loud chahiye
+// toh Max/manual slider hai, limiter -3 guard waisa hi.
 const loudModes = <LoudMode, ({double boost, double comp})>{
-  LoudMode.gentle: (boost: 2, comp: 0.2),
-  LoudMode.punchy: (boost: 6, comp: 0.5), // 3.0.7: Android par +4 kam tha (Apu), limiter -3 guard
-  LoudMode.night: (boost: 5, comp: 0.7),
+  LoudMode.gentle: (boost: 2, comp: 0.15),
+  LoudMode.punchy: (boost: 4.5, comp: 0.3),
+  LoudMode.night: (boost: 4, comp: 0.6),
   // 4.0 (Apu: loud bhi kam): Max asal max-safe — MBC comp zyada +
   // -3 dB limiter guard ke saath +9 dB. Web/iPhone tap par boost
   // [AudioLab.guardedBoostCapDb] par rukta hai, Windows par volume
   // ceiling guard hai (limiter nahi waha).
-  LoudMode.max: (boost: 9, comp: 0.65),
+  LoudMode.max: (boost: 7, comp: 0.45),
 };
 
 /// 4.0 Spatial Audio (Apu: Auris jaisa spatial feature; implementation
@@ -299,12 +303,14 @@ class AudioLab extends ChangeNotifier {
       _m = {};
     }
     _migrateLoudness307();
+    _migrateLoudness403();
   }
 
   @visibleForTesting
   void openForTest([Map<String, Object?>? m]) {
     _m = {...?m};
     _migrateLoudness307();
+    _migrateLoudness403();
   }
 
   /// 3.0.7: purana Punchy default (+4 dB / comp 0.35) stored ho toh ek
@@ -319,6 +325,22 @@ class AudioLab extends ChangeNotifier {
     if ((mode == null || mode == 1) && boost is num && boost == 4 && comp is num && comp == 0.35) {
       _m['ldBoost'] = 6.0;
       _m['ldComp'] = 0.5;
+    }
+  }
+
+  /// 4.0.3: stored purana Punchy default (+6 / comp 0.5) ek baar naye
+  /// safe default (+4.5 / 0.3) par — awaaz fat-fat band. User ne khud
+  /// slider ghumaya ho (value purane default se alag) toh custom
+  /// bilkul untouched.
+  void _migrateLoudness403() {
+    if (_m['ld403'] == true) return;
+    _m['ld403'] = true;
+    final mode = _m['ldMode'];
+    final boost = _m['ldBoost'];
+    final comp = _m['ldComp'];
+    if ((mode == null || mode == 1) && boost is num && boost == 6 && comp is num && comp == 0.5) {
+      _m['ldBoost'] = 4.5;
+      _m['ldComp'] = 0.3;
     }
   }
 
@@ -479,7 +501,7 @@ class AudioLab extends ChangeNotifier {
   void setNode(int i, EqNode n) {
     final l = nodes;
     if (i < 0 || i >= l.length) return;
-    l[i] = n.copyWith(f: n.f.clamp(EqMath.minF, EqMath.maxF), g: n.g.clamp(-15.0, 15.0), q: n.q.clamp(0.1, 18.0));
+    l[i] = n.copyWith(f: n.f.clamp(EqMath.minF, EqMath.maxF), g: n.g.clamp(-12.0, 12.0), q: n.q.clamp(0.1, 18.0));
     nodes = l;
   }
 
@@ -525,7 +547,7 @@ class AudioLab extends ChangeNotifier {
   // ── Loudness ──
   bool get loudOn => _g('ldOn', true); // 3.0.1: on by default (Apu: songs too quiet on Windows/Android)
   set loudOn(bool v) => _s('ldOn', v);
-  LoudMode get loudMode => LoudMode.values[_g('ldMode', 1)]; // default Punchy (+6 dB, 3.0.7)
+  LoudMode get loudMode => LoudMode.values[_g('ldMode', 1)]; // default Punchy (+4.5 dB, 4.0.3 safe)
   set loudMode(LoudMode m) {
     _m['ldBoost'] = loudModes[m]!.boost;
     _m['ldComp'] = loudModes[m]!.comp;
@@ -534,7 +556,7 @@ class AudioLab extends ChangeNotifier {
   }
 
   double get loudBoost => _g('ldBoost', loudModes[loudMode]!.boost);
-  set loudBoost(double v) => _s('ldBoost', v.clamp(0.0, 12.0));
+  set loudBoost(double v) => _s('ldBoost', v.clamp(0.0, 9.0)); // 4.0.3 slider cap 12->9
   double get loudComp => _g('ldComp', loudModes[loudMode]!.comp);
   set loudComp(double v) => _s('ldComp', v.clamp(0.0, 1.0));
 
@@ -561,10 +583,10 @@ class AudioLab extends ChangeNotifier {
   /// Linux par asal DynamicsProcessing/alimiter + MBC hai, waha
   /// slider ka poora boost (Max +9) limiter guard se jaata hai.
   /// Bass har jagah boost ke proportional (75%, cap +6) rehta hai.
-  static const guardedBoostCapDb = 8.0;
+  static const guardedBoostCapDb = 6.0; // 4.0.3: 8->6
   static double get limiterCeilingLinear => math.pow(10, limiterCeilingDb / 20).toDouble();
-  static const loudBassRatio = 0.75;
-  static const loudBassMaxDb = 6.0;
+  static const loudBassRatio = 0.55; // 4.0.3: 0.75->0.55
+  static const loudBassMaxDb = 3.5; // 4.0.3: cap 6->3.5
   static const loudBassFreq = 100.0;
 
   /// 3.0.8 (Apu): bass alag se select karne ka option — null = auto
@@ -635,7 +657,7 @@ class AudioLab extends ChangeNotifier {
   }
 
   /// Tilt slider: + = warm (bass up, treble down), - = bright (ulta).
-  static const tiltMaxDb = 6.0;
+  static const tiltMaxDb = 4.5; // 4.0.3
   double get tiltDb => _g('tilt', 0.0).clamp(-tiltMaxDb, tiltMaxDb).toDouble();
   set tiltDb(double v) => _s('tilt', v.clamp(-tiltMaxDb, tiltMaxDb).toDouble());
   List<EqNode> get tiltNodes =>
@@ -645,7 +667,7 @@ class AudioLab extends ChangeNotifier {
   /// wala hissa seedha ghumao. Correction curve mein judta hai, isliye
   /// Android/web/iPhone/Linux sab par asal lagta hai, limiter guard ke
   /// saath; Windows caps false + note (dummy nahi).
-  static const shelfMaxDb = 12.0;
+  static const shelfMaxDb = 9.0; // 4.0.3
   double get bassShelfDb => _g('bassShelf', 0.0).clamp(-shelfMaxDb, shelfMaxDb).toDouble();
   set bassShelfDb(double v) => _s('bassShelf', v.clamp(-shelfMaxDb, shelfMaxDb).toDouble());
   double get trebleShelfDb => _g('trebleShelf', 0.0).clamp(-shelfMaxDb, shelfMaxDb).toDouble();
@@ -679,8 +701,13 @@ class AudioLab extends ChangeNotifier {
   // usse upar ka boost input gain se kat jata hai (bass proportional
   // waisa hi), -3 dB limiter aakhri suraksha waisa hi on rehta hai.
   static const stackedBandCapDb = 12.0;
-  static const stackedNetCeilingDb = 10.5;
-  static const stackedHardCeilingDb = 12.0;
+  static const stackedNetCeilingDb = 7.0; // 4.0.3: 10.5->7
+  static const stackedHardCeilingDb = 8.0; // 4.0.3: 12->8
+  /// 4.0.3: iOS/web cascade (10 biquad ek ke baad ek) ka band cap
+  /// aur extra guard margin — cascade overlap asal peak band gain
+  /// se upar le jaata tha.
+  static const cascadeBandCapDb = 9.0;
+  static const cascadeMarginDb = 1.5;
 
   /// 4.0.2 subsonic taper: bass shelf DC tak boost karta tha — 25 Hz
   /// ke neeche ka rumble/noise phone speaker par sirf excursion
@@ -710,13 +737,13 @@ class AudioLab extends ChangeNotifier {
   /// Input gain (preamp + correction preamp + loudness [boostDb]),
   /// stacked guard ke saath. [includeBass] web par sirf explicit
   /// loudness par true hai (bass shelf wahi band gains mein jaata hai).
-  double guardedInputGainDb({double boostDb = 0, bool includeBass = true}) {
+  double guardedInputGainDb({double boostDb = 0, bool includeBass = true, double cascadeMarginDb = 0}) {
     final base = effectivePreamp + correctionPreampDb + boostDb;
     final ceiling = math.min(
       math.max(stackedNetCeilingDb, boostDb + (includeBass ? loudBassDb : 0.0)),
       stackedHardCeilingDb,
     );
-    return math.min(base, ceiling - stackedPeakDb(includeBass: includeBass));
+    return math.min(base, ceiling - cascadeMarginDb - stackedPeakDb(includeBass: includeBass));
   }
 
   // ── Spatial Audio (4.0) ──
@@ -767,7 +794,7 @@ class AudioLab extends ChangeNotifier {
     // gaya, speaker par phasiness kam), room wet kam (dry ke upar
     // judta tha, peaks aur noise tail dono badhte the), 8D depth
     // 0.95->0.8 (ek side ka peak boost kam).
-    final width = 1 + 0.65 * s;
+    final width = 1 + 0.45 * s; // 4.0.3: 0.65->0.45, side hiss/peak kam
     final haasMs = switch (spatialMode) {
       SpatialMode.wide => 0.1 * s,
       SpatialMode.concert => 0.25 * s,
@@ -781,11 +808,11 @@ class AudioLab extends ChangeNotifier {
       SpatialMode.eightD => 0.12 * s,
       _ => 0.0,
     };
-    final compDb = -10 * math.log((1 + width * width) / 2) / math.ln10;
+    final compDb = -10 * math.log((1 + width * width) / 2) / math.ln10 - 1.0; // 4.0.3 extra -1 dB margin
     // 8D: slow L-R rotation (ek chakkar ~12 second), depth strength se.
     // Strength 0 = rotation bilkul band (hz/depth dono 0).
     final rotateHz = spatialMode == SpatialMode.eightD && s > 0 ? 0.08 : 0.0;
-    final rotateDepth = spatialMode == SpatialMode.eightD ? 0.8 * s : 0.0;
+    final rotateDepth = spatialMode == SpatialMode.eightD ? 0.65 * s : 0.0; // 4.0.3 depth 0.8->0.65
     return (width: width, haasMs: haasMs, room: room, compDb: compDb, rotateHz: rotateHz, rotateDepth: rotateDepth);
   }
 
@@ -964,8 +991,9 @@ class AudioLab extends ChangeNotifier {
       // taame, loudness boost+limiter se waisi hi mile. Makeup gain
       // kahin nahi hai (postGain 0), isliye quiet hisse boost se
       // zyada nahi uthte.
-      'ratio': 1 + loudComp * 3,
-      'threshold': -5 - loudComp * 10,
+      'ratio': 1 + loudComp * 2, // 4.0.3 halka
+      'threshold': -4 - loudComp * 8, // 4.0.3 upar
+      'knee': 12.0, // 4.0.3 knee 6->12, naram ghusna
       // Spatial widening peaks badha sakta hai, isliye limiter guard
       // spatial on hone par bhi hamesha on (compDb ke upar dusri suraksha).
       // 4.0.2: reverb/crossfeed akele on hon tab bhi limiter on —
@@ -1006,12 +1034,15 @@ class AudioLab extends ChangeNotifier {
     final wetMix = (d('rvMix') * d('rvWet')).clamp(0.0001, 1.0);
     final dry = d('rvDry').clamp(0.0001, 1.0);
     int mb(double lin) => (2000 * math.log(lin) / math.ln10).round();
+    // 4.0.3: wet -12 dB se upar kabhi nahi, reflections -18 dB cap,
+    // limiter on ho toh dry -3 dB headroom (wet+dry sum clip na kare).
+    final limiterOn = c['limiterOn'] == true;
     return {
-      'roomLevel': mb(dry).clamp(-9000, 0),
+      'roomLevel': (mb(dry) - (limiterOn ? 300 : 0)).clamp(-9000, 0),
       // 4.0.2: wet level kabhi 0 mB se upar nahi — pehle slider max
       // par +20 dB tak ja sakta tha, limiter ke baad bhi phat sakta tha.
-      'reverbLevel': mb(wetMix * 2).clamp(-9000, 0),
-      'reflectionsLevel': mb(wetMix).clamp(-9000, 0),
+      'reverbLevel': mb(wetMix * 2).clamp(-9000, -1200),
+      'reflectionsLevel': mb(wetMix).clamp(-9000, -1800),
       'decayTime': (300 + d('rvSize') * 5700).round().clamp(100, 20000),
       'decayHFRatio': (1500 - d('rvDamping') * 1300).round().clamp(100, 2000),
       'reflectionsDelay': d('rvPreDelay').round().clamp(0, 300),

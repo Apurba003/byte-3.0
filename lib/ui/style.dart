@@ -353,11 +353,16 @@ class SegmentedPill extends StatefulWidget {
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// 4.0.3: player ke dark glass par wahi spring lens (safed lens,
+  /// kaala selected text) — _Segments ab yahi use karta hai.
+  final bool dark;
   const SegmentedPill({
     super.key,
     required this.labels,
     required this.index,
     required this.onChanged,
+    this.dark = false,
   });
   @override
   State<SegmentedPill> createState() => _SegmentedPillState();
@@ -401,8 +406,9 @@ class _SegmentedPillState extends State<SegmentedPill>
         return Container(
           height: 40,
           decoration: BoxDecoration(
-            color: p.fill,
+            color: widget.dark ? Colors.white.withValues(alpha: 0.14) : p.fill,
             borderRadius: BorderRadius.circular(20),
+            border: widget.dark ? Border.all(color: Colors.white.withValues(alpha: 0.18), width: 0.6) : null,
           ),
           child: Stack(
             children: [
@@ -419,7 +425,11 @@ class _SegmentedPillState extends State<SegmentedPill>
                     width: width,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: dark ? const Color(0xFF3A3A3C) : Colors.white,
+                        color: widget.dark
+                            ? Colors.white.withValues(alpha: 0.92)
+                            : dark
+                            ? const Color(0xFF3A3A3C)
+                            : Colors.white,
                         borderRadius: BorderRadius.circular(17),
                         boxShadow: [
                           BoxShadow(
@@ -461,7 +471,9 @@ class _SegmentedPillState extends State<SegmentedPill>
                                 fontWeight: i == widget.index
                                     ? FontWeight.w600
                                     : FontWeight.w500,
-                                color: p.label,
+                                color: widget.dark
+                                    ? (i == widget.index ? Colors.black : Colors.white)
+                                    : p.label,
                               ),
                             ),
                           ),
@@ -561,7 +573,10 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
-    return Padding(
+    // 4.0.3: header bhi stagger entrance (cap 8 ke andar index 0).
+    return StaggerEntrance(
+      index: 0,
+      child: Padding(
       padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -575,6 +590,7 @@ class SectionTitle extends StatelessWidget {
               child: Text(action!, style: BT.body.copyWith(color: p.secondary)),
             ),
         ],
+      ),
       ),
     );
   }
@@ -650,7 +666,10 @@ class GroupRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
     final fade = enabled ? 1.0 : 0.4;
-    return InkWell(
+    // 4.0.3: row press spring 0.985 (transform hi, layout nahi).
+    return PressScale(
+      scale: 0.985,
+      child: InkWell(
       onTap: enabled ? onTap : null,
       child: Opacity(
         opacity: fade,
@@ -703,6 +722,7 @@ class GroupRow extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -733,7 +753,9 @@ class PlainRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = BytePalette.of(context);
-    return InkWell(
+    return PressScale(
+      scale: 0.985,
+      child: InkWell(
       onTap: onTap,
       child: SizedBox(
         height: 58,
@@ -765,6 +787,7 @@ class PlainRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -147,7 +147,7 @@ static void computeCoefficients(TapState *s) {
   }
   float boostDb = atomic_load(&gBoostMilliDb) / 1000.0f;
   if (boostDb < 0) boostDb = 0;
-  if (boostDb > 8.0f) boostDb = 8.0f; // max-safe cap, limiter guard ke saath
+  if (boostDb > 6.0f) boostDb = 6.0f; // 4.0.3 boost cap 8->6
   s->boostGain = powf(10.0f, boostDb / 20.0f);
   s->version = atomic_load(&gVersion);
 }
@@ -159,9 +159,11 @@ static void computeCoefficients(TapState *s) {
 // aur release lamba (120->200 ms, pumping/gain-riding distortion
 // kam). Overshoot ab hard clamp ki jagah soft clip se rukta hai.
 static inline float softClipf(float v) {
+  // 4.0.3: knee 0.70, asymptote 0.78 (-3 dB ceiling ke just upar) —
+  // overshoot naram ruke, speaker tak phata peak na pahunche.
   float a = fabsf(v);
-  if (a <= 0.85f) return v;
-  float y = 0.85f + 0.14f * tanhf((a - 0.85f) / 0.14f);
+  if (a <= 0.70f) return v;
+  float y = 0.70f + 0.08f * tanhf((a - 0.70f) / 0.08f);
   return v < 0 ? -y : y;
 }
 static inline float limiterGainFor(TapState *s, float peak) {
@@ -172,6 +174,9 @@ static inline float limiterGainFor(TapState *s, float peak) {
   float coeff = peak > s->limEnv ? atk : rel;
   s->limEnv += coeff * (peak - s->limEnv);
   float target = s->limEnv > ceiling ? ceiling / s->limEnv : 1.0f;
+  // 4.0.3 instant peak cap: envelope attack se pehle wala transient
+  // bhi isi sample par ceiling ke andar — phatna wahi se aata tha.
+  if (peak > ceiling) { float inst = ceiling / peak; if (inst < target) target = inst; }
   float gc = target < s->limGain ? atk : rel;
   s->limGain += gc * (target - s->limGain);
   if (s->limGain > 1.0f) s->limGain = 1.0f;

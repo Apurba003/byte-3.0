@@ -12,10 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Byte 3.0 brand', () {
-    test('naam, credit aur version 4.0.2', () {
+    test('naam, credit aur version 4.0.3', () {
       expect(Brand.appName, 'Byte');
       expect(Brand.owner, 'Apurba Laskar');
-      expect(Brand.version, '4.0.2');
+      expect(Brand.version, '4.0.3');
     });
   });
 
@@ -78,16 +78,16 @@ void main() {
       lab.eqOn = false;
       final off = (lab.nativeConfig()['gains'] as List).cast<double>();
       // EQ off par loudness bass shelf rehta hai (3.0.2); dono off = flat.
-      expect(off.first, greaterThan(1), reason: 'EQ off, loudness bass on (subsonic taper)');
+      expect(off.first, greaterThan(0.5), reason: 'EQ off, loudness bass on (subsonic taper)');
       lab.loudOn = false;
       expect((lab.nativeConfig()['gains'] as List).cast<double>(), everyElement(0), reason: 'EQ+loudness off = koi gain nahi');
     });
   });
 
   group('loud sound parity', () {
-    test('loud modes: gentle < punchy < night < max boost, comp hamesha 0..1', () {
+    test('loud modes: gentle < night < punchy < max boost, comp hamesha 0..1', () {
       final boosts = [for (final m in LoudMode.values) loudModes[m]!.boost];
-      expect(boosts, [2, 6, 5, 9]); // 3.0.7 Punchy +6, 4.0 Max +9 max-safe limiter guard
+      expect(boosts, [2, 4.5, 4, 7]); // 4.0.3 naram defaults, phatna band
       for (final m in LoudMode.values) {
         expect(loudModes[m]!.comp, inInclusiveRange(0, 1));
       }
@@ -102,7 +102,7 @@ void main() {
       final after = lab.nativeConfig();
       expect(after['mbcOn'], isTrue);
       expect(after['limiterOn'], isTrue, reason: 'loud kabhi clip na kare');
-      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(6, 0.05), reason: '4.0.2 Max net ceiling +12: input 6, bass +6');
+      expect((after['inputGain'] as num) - (before['inputGain'] as num), closeTo(4.5, 0.05), reason: '4.0.3 Max hard ceiling +8: input 4.5, bass +3.5');
       expect(after['threshold'] as num, lessThan(before['threshold'] as num));
     });
 

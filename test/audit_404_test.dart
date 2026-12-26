@@ -28,7 +28,7 @@ void main() {
     lab.spatialStrength = 0.7;
     expect(lab.spatialExplicit, isTrue);
     expect(WebSoundBackend.spatialFor(lab), isNotNull);
-    expect(WebSoundBackend.spatialFor(lab)!.width, greaterThan(1.4));
+    expect(WebSoundBackend.spatialFor(lab)!.width, greaterThan(1.3)); // 4.0.3 width coeff 0.45
     expect(WebSoundBackend.ownsGraph(lab), isTrue);
     // Mode tap par user ki strength reset na ho.
     lab.spatialMode = SpatialMode.concert;
@@ -77,8 +77,8 @@ void main() {
 
   test('6. stacked gain guard: band cap + net peak ceiling, loudness normal waisi', () {
     final lab = AudioLab()..openForTest({});
-    // Normal Punchy loudness: input gain wahi +6 (awaaz kam nahi hui).
-    expect(lab.nativeConfig()['inputGain'], 6);
+    // 4.0.3 Punchy naram: input gain +4.5, net <= 7 (phatna band).
+    expect(lab.nativeConfig()['inputGain'], 4.5);
     // Sab kuch ek saath max: EQ manual preamp, AutoEQ, tilt, bass shelf,
     // treble shelf, loudness max boost+bass.
     lab.eqOn = true;

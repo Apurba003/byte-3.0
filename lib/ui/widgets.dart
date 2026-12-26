@@ -417,7 +417,10 @@ class ItemCard extends StatelessWidget {
   /// Where the card sits (e.g. its shelf), so the same album twice on one
   /// page still gets its own art animation.
   final String scope;
-  const ItemCard({super.key, required this.item, this.width = 148, this.onTap, this.scope = ''});
+
+  /// 4.0.3: shelf mein stagger entrance ka index (cap 8).
+  final int? entranceIndex;
+  const ItemCard({super.key, required this.item, this.width = 148, this.onTap, this.scope = '', this.entranceIndex});
   String get _tag => 'art-$scope-${item.kind.name}-${item.id}';
 
   @override
@@ -426,7 +429,7 @@ class ItemCard extends StatelessWidget {
     final circle = item.kind == ItemKind.artist;
     final wide = item.kind == ItemKind.video;
     final w = wide ? width * 1.45 : width;
-    return SizedBox(
+    final card = SizedBox(
       width: w,
       child: PressScale(
         child: InkWell(
@@ -479,6 +482,8 @@ class ItemCard extends StatelessWidget {
         ),
       ),
     );
+    final at = entranceIndex;
+    return at == null ? card : StaggerEntrance(index: at, child: card);
   }
 }
 

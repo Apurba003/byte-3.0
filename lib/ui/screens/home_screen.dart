@@ -160,9 +160,19 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   onRetry: _load,
                 ),
               )
-            else if (loading && shelves.isEmpty)
-              const SliverToBoxAdapter(child: HomeSkeleton())
             else ...[
+              // 4.0.3 skeleton AnimatedSwitcher: skeleton fade out,
+              // content stagger se in — achanak swap nahi.
+              SliverToBoxAdapter(
+                child: AnimatedSwitcher(
+                  duration: ByteMotion.dur(context, ByteMotion.content),
+                  transitionBuilder: ByteMotion.contentSwitch,
+                  child: loading && shelves.isEmpty
+                      ? const HomeSkeleton(key: ValueKey('home-skel'))
+                      : const SizedBox.shrink(key: ValueKey('home-ready')),
+                ),
+              ),
+              if (!(loading && shelves.isEmpty)) ...[
               if (picks.isNotEmpty) ...[
                 const SliverToBoxAdapter(child: SectionTitle('Top Picks for You', padding: EdgeInsets.fromLTRB(16, 12, 16, 12))),
                 SliverToBoxAdapter(child: _TopPicks(picks: picks)),
@@ -185,9 +195,12 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                       separatorBuilder: (_, _) => const SizedBox(width: 12),
                       itemBuilder: (c, i) => SizedBox(
                         width: 164,
-                        child: MoodCard(
+                        child: StaggerEntrance(
+                          index: i,
+                          child: MoodCard(
                           mood: moods[i],
                           onTap: () => pushPage(context, MoodScreen(mood: moods[i])),
+                          ),
                         ),
                       ),
                     ),
@@ -195,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                 ),
               ],
               for (final s in rest) ShelfSliver(shelf: s),
+              ],
             ],
             SliverToBoxAdapter(
               child: SizedBox(
@@ -232,7 +246,7 @@ class _TopPicks extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (c, i) => SizedBox(
           width: cardW,
-          child: PickCard(caption: picks[i].$1, item: picks[i].$2),
+          child: StaggerEntrance(index: i, child: PickCard(caption: picks[i].$1, item: picks[i].$2)),
         ),
       ),
     );

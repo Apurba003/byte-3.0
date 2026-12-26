@@ -423,7 +423,7 @@
           try {
             f.frequency.setTargetAtTime(state.freqs[i] || 1000, t, 0.03);
             // 4.0.2: band gain defence clamp (Dart guard ke upar).
-            var g = Math.max(-12, Math.min(12, state.gains[i] || 0));
+            var g = Math.max(-9, Math.min(9, state.gains[i] || 0)); // 4.0.3 band cap +-9
             f.gain.setTargetAtTime(state.enabled ? g : 0, t, 0.03);
           } catch (e) {}
         });
@@ -433,7 +433,7 @@
           // aur preamp defence clamp -15..+8 dB.
           var xf0 = state.enabled ? crossfeed.amount * Math.pow(10, crossfeed.db / 20) : 0;
           var xg0 = xf0 / (1 + xf0);
-          var pdb = Math.max(-15, Math.min(8, state.enabled ? state.preampDb : 0));
+          var pdb = Math.max(-15, Math.min(6, state.enabled ? state.preampDb : 0)); // 4.0.3 preamp cap +6
           c.pre.gain.setTargetAtTime(Math.pow(10, pdb / 20) / (1 + xg0), t, 0.03);
         } catch (e) {}
         // Mid-side matrix: outL = a*L + b*R, outR = b*L + a*R jaha
@@ -447,7 +447,7 @@
           c.gLR.gain.setTargetAtTime(b, t, 0.03);
           c.gRR.gain.setTargetAtTime(a, t, 0.03);
           c.haas.delayTime.setTargetAtTime(state.enabled ? spatial.haasMs / 1000 : 0, t, 0.03);
-          c.wet.gain.setTargetAtTime(state.enabled ? spatial.room * 0.8 : 0, t, 0.05); // 4.0.2: wet dry ke upar poora na jude
+          c.wet.gain.setTargetAtTime(state.enabled ? spatial.room * 0.45 : 0, t, 0.05); // 4.0.3 wet room*0.45
           // Crossfeed level + head-shadow low-pass, norm ke saath taaki
           // mix se level na badhe.
           var xf = state.enabled ? crossfeed.amount * Math.pow(10, crossfeed.db / 20) : 0;
@@ -519,7 +519,7 @@
           lim.threshold.value = -3; // 3.0.3 strong ceiling, speaker phatna band
           lim.knee.value = 0;
           lim.ratio.value = 20;
-          lim.attack.value = 0.001;
+          lim.attack.value = 0.0003; // 4.0.3 limiter attack 0.3ms
           lim.release.value = 0.2; // 4.0.2: lamba release, pumping/distortion kam
           merge.connect(panner);
           panner.connect(lim);
@@ -528,7 +528,7 @@
           roomLp.type = 'lowpass'; roomLp.frequency.value = 2800; // 4.0.2: tail hiss kam
           var roomDelay = ctx.createDelay(0.5);
           roomDelay.delayTime.value = 0.11;
-          var roomFb = ctx.createGain(); roomFb.gain.value = 0.24; // 4.0.2: feedback kam, noise build-up kam
+          var roomFb = ctx.createGain(); roomFb.gain.value = 0.18; // 4.0.3 feedback 0.24->0.18
           var wet = ctx.createGain(); wet.gain.value = 0;
           merge.connect(roomLp);
           roomLp.connect(roomDelay);

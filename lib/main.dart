@@ -178,11 +178,16 @@ Future<void> main() async {
   // slow net par bajte gaane (40 KB/s @320) ko hi bhooka rakhta tha.
   // Playback pehle, download baad mein.
   downloads.playbackStreaming = () => handler.streamingNow;
+  // 4.0.3 buffer-aware cap: buffer <20s = background bilkul paused
+  // (-1), <45s = 16 KB/s, uske upar 64 KB/s. Pehle buffering par bhi
+  // 16 KB/s chalta rehta tha aur bajta gaana bhooka rehta tha.
   fetchToFileRateCap = () => !handler.streamingNow
       ? 0
-      : handler.bufferingNow
-          ? 16 * 1024
-          : 64 * 1024;
+      : handler.bufferAheadMs < 20000
+          ? -1
+          : handler.bufferAheadMs < 45000
+              ? 16 * 1024
+              : 64 * 1024;
   final stats = ListeningStats();
   await stats.open();
   // Byte 1.0 users: "member since" = their first played song.

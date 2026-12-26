@@ -512,7 +512,8 @@ class Downloads extends ChangeNotifier {
   int get totalBytes => library.downloads.fold(0, (a, r) => a + r.bytes);
 }
 
-/// Background-fetch rate cap in bytes/sec (0 = unlimited), consulted by
+/// Background-fetch rate cap in bytes/sec (0 = unlimited, -1 = paused
+/// bilkul — 4.0.3 buffer <20s ho toh background fetch ruke hi), consulted by
 /// every [fetchToFile] call — downloads and Automix prefetch alike.
 /// main.dart sets it while a streamed song plays so background fetches
 /// never take the bandwidth the playing song needs (2.0.28 stutter).
@@ -535,7 +536,17 @@ class BackgroundFetchBudget {
   /// [bytes] abhi aaye hain; aggregate cap [capOf] ke hisaab se jitna
   /// rukna pade ruko (TCP backpressure sender ko throttle karta hai).
   /// Cap beech mein band ho jaye (gaana ruka/local) toh turant chhodo.
+  /// 4.0.3: cap -1 (paused) ho toh fetch shuru hi na ho / aage na
+  /// badhe jab tak buffer theek na ho. Cancel par turant bahar.
+  static Future<void> waitIfPaused(int Function() capOf, {bool Function()? cancelled}) async {
+    while (capOf() < 0) {
+      if (cancelled?.call() ?? false) throw const _Abandoned();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
+
   static Future<void> throttle(int bytes, int Function() capOf, {bool Function()? cancelled, bool last = false}) async {
+    await waitIfPaused(capOf, cancelled: cancelled);
     final cap = capOf();
     if (cap <= 0 || bytes <= 0) return;
     final now = DateTime.now();
@@ -573,6 +584,10 @@ Future<void> fetchToFile(Uri url, File out, int? total, String? ua, void Functio
     const chunk = 4 * 1024 * 1024;
     while (true) {
       if (cancelled?.call() ?? false) throw const _Abandoned();
+      await BackgroundFetchBudget.waitIfPaused(
+        () => rateCap?.call() ?? fetchToFileRateCap?.call() ?? 0,
+        cancelled: cancelled,
+      );
       final end = total == null ? null : (got + chunk - 1).clamp(0, total - 1);
       final req = await client.getUrl(url);
       if (ua != null) req.headers.set(HttpHeaders.userAgentHeader, ua);

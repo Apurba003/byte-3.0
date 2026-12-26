@@ -32,7 +32,7 @@ String mpvFilterGraph(AudioLab lab) {
         EqNodeType.peak => 'equalizer',
         EqNodeType.highShelf => 'highshelf',
       };
-      f.add('$kind=f=${n.f.round()}:t=q:w=${_n(n.q.clamp(0.1, 10.0))}:g=${_n(n.g)}');
+      f.add('$kind=f=${n.f.round()}:t=q:w=${_n(n.q.clamp(0.1, 10.0))}:g=${_n(n.g.clamp(-12.0, 12.0))}'); // 4.0.3 node cap 12
     }
   }
   // 4.0 Headphone correction + tilt: har node apna biquad, EQ ke upar,
@@ -59,13 +59,17 @@ String mpvFilterGraph(AudioLab lab) {
     final delays = [
       for (final k in [1.0, 1.7, 2.6, 3.9]) (pre + 18 + size * 70 * k).round(),
     ];
-    final decays = [for (var i = 0; i < 4; i++) (wet * (0.55 - damp * 0.25) * math.pow(0.72, i)).clamp(0.01, 0.9)];
-    f.add('aecho=${_n(dry)}:0.95:${delays.join('|')}:${decays.map(_n).join('|')}');
+    var decays = [for (var i = 0; i < 4; i++) (wet * (0.55 - damp * 0.25) * math.pow(0.72, i)).clamp(0.01, 0.9)];
+    // 4.0.3: decay sum cap 0.35, aecho out 0.7 — wet tail dry ke
+    // upar judkar peak/noise na badhaye.
+    final dSum = decays.fold(0.0, (a, x) => a + x);
+    if (dSum > 0.35) decays = [for (final x in decays) x * 0.35 / dSum];
+    f.add('aecho=${_n(dry)}:0.7:${delays.join('|')}:${decays.map(_n).join('|')}');
   }
   if (c['crossfeed'] == true && lab.crossfeedAmount > 0) {
     final strength = (lab.crossfeedAmount * (0.15 + (lab.crossfeedDb + 15) / 14 * 0.6)).clamp(0.05, 1.0);
     final range = ((lab.crossfeedHz - 300) / 1700 * 0.6 + 0.2).clamp(0.0, 1.0);
-    f.add('crossfeed=strength=${_n(strength)}:range=${_n(range)}');
+    f.add('crossfeed=strength=${_n(strength)}:range=${_n(range)}:level_out=0.85'); // 4.0.3 sum headroom
   }
   final bal = lab.balance;
   final gl = bal > 0 ? 1 - bal : 1.0, gr = bal < 0 ? 1 + bal : 1.0;
@@ -88,8 +92,9 @@ String mpvFilterGraph(AudioLab lab) {
     // chhota) — fractional ms har ffmpeg build mein parse nahi hota.
     if (sp.haasMs > 0.01) f.add('adelay=delays=0|${(sp.haasMs * 48).round()}S');
     if (sp.room > 0.01) {
-      final wet = (sp.room * 0.45).clamp(0.01, 0.9); // 4.0.2: wet kam, noise tail kam
-      f.add('aecho=0.92:0.85:73|131:${_n(wet)}|${_n(wet * 0.6)}');
+      final wet = (sp.room * 0.45).clamp(0.01, 0.9);
+      // 4.0.3: room dry = 1-room, aecho out 0.7 (sum <= 1 ke paas).
+      f.add('aecho=${_n(1 - sp.room)}:0.7:73|131:${_n(wet)}|${_n(wet * 0.6)}');
     }
   } else if (bal.abs() > 0.009) {
     f.add('pan=stereo|c0=${_n(gl)}*c0|c1=${_n(gr)}*c1');
@@ -101,10 +106,10 @@ String mpvFilterGraph(AudioLab lab) {
   if (c['mbcOn'] == true) {
     final th = math.pow(10, (c['threshold'] as num).toDouble() / 20).toDouble().clamp(0.001, 1.0);
     final ratio = (c['ratio'] as num).toDouble().clamp(1.0, 20.0);
-    f.add('acompressor=threshold=${th.toStringAsFixed(4)}:ratio=${_n(ratio)}:attack=20:release=250'); // 4.0.2: naram timing, pumping/bass distortion kam
+    f.add('acompressor=threshold=${th.toStringAsFixed(4)}:ratio=${_n(ratio)}:attack=20:release=250:knee=12'); // 4.0.3 knee 12
   }
   // 3.0.3: -3 dB ceiling (0.71), speaker clipping guard.
-  if (c['limiterOn'] == true) f.add('alimiter=limit=${AudioLab.limiterCeilingLinear.toStringAsFixed(2)}:attack=5:release=200'); // 4.0.2: release lamba, gain-riding distortion kam
+  if (c['limiterOn'] == true) f.add('alimiter=limit=${AudioLab.limiterCeilingLinear.toStringAsFixed(2)}:attack=2:release=200'); // 4.0.3 attack 2ms
   return f.join(',');
 }
 

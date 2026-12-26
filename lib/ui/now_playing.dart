@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -49,8 +49,17 @@ class NowPlayingScreen extends StatefulWidget {
   State<NowPlayingScreen> createState() => _NowPlayingScreenState();
 }
 
-class _NowPlayingScreenState extends State<NowPlayingScreen> {
+class _NowPlayingScreenState extends State<NowPlayingScreen>
+    with SingleTickerProviderStateMixin {
   late PlayerMode mode = PlayerMode.values[widget.initial.index];
+
+  /// 4.0.3: mode ka listenable roop, _NpArtHero gate ke liye.
+  /// AnimatedSwitcher jaane wale (outgoing) child ka purana widget
+  /// rakhta hai, isliye sirf prop se uska Hero nahi hatega — gate
+  /// is listenable ko sunta hai, toh mode badalte hi outgoing art
+  /// ka Hero usi frame hat jata hai aur incoming ka lag jata hai:
+  /// player route mein har pal exactly ek 'np-art' Hero.
+  late final ValueNotifier<PlayerMode> _modeN = ValueNotifier(mode);
   NpTab sideTab = NpTab.lyrics;
 
   late final bool _hidBar = Services.i.settings.hideStatusBarInPlayer;
@@ -59,6 +68,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   void initState() {
     super.initState();
     if (widget.initial != NpTab.song) sideTab = widget.initial;
+    _drag.addListener(() => _dragY.value = _drag.value);
     WidgetsBinding.instance.addPostFrameCallback((_) => _poke());
     if (_hidBar) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     AppFullscreen.keepImmersive = _hidBar;
@@ -143,10 +153,42 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     _idleTimer?.cancel();
     LyricsPane.idle.value = false;
     _controlsTop.dispose();
+    _drag.dispose();
+    _dragY.dispose();
     if (_hidBar) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     LyricsPane.browsing.value = false;
     LyricsPane.selection.value = null;
+    _modeN.dispose();
     super.dispose();
+  }
+
+  // 4.0.3 drag-follow player: ungli ke saath player neeche khisakta
+  // hai (translateY + scale + radius, transform hi), chhodne par
+  // spring wapas ya threshold paar ho toh band.
+  late final AnimationController _drag = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
+  final ValueNotifier<double> _dragY = ValueNotifier(0);
+
+  void _onDragUpdate(DragUpdateDetails d) {
+    if (ByteMotion.reduced(context)) return;
+    _drag.stop();
+    _drag.value = (_drag.value + d.delta.dy).clamp(0.0, 320.0);
+    _dragY.value = _drag.value;
+  }
+
+  void _onDragEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (_drag.value > 110 || v > (ByteMotion.reduced(context) ? 700 : 650)) {
+      Navigator.pop(context);
+      return;
+    }
+    ByteMotion.springTo(
+      _drag,
+      0,
+      spring: ByteMotion.springGentle,
+      reduce: ByteMotion.reduced(context));
   }
 
   // Where the title/controls block starts on screen: the full-screen cover
@@ -169,6 +211,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     LyricsPane.selection.value = null;
     // A browser allows full screen only straight after a tap: ask now.
     if (kIsWeb && m == PlayerMode.lyrics) unawaited(AppFullscreen.enter());
+    _modeN.value = m; // hero gate: outgoing ka Hero isi frame hate
     setState(() => mode = m);
     _poke();
     _syncFullscreen();
@@ -183,8 +226,33 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         if (mounted) _poke();
       });
     }
+    final dragEnabled = !wide && mode == PlayerMode.song;
     return Theme(
       data: ByteTheme.player(Theme.of(context)),
+      child: GestureDetector(
+        // Reduce-motion par follow nahi, par tez swipe-down se band
+        // hona waisa hi rahe (purana behaviour).
+        onVerticalDragUpdate: dragEnabled && !ByteMotion.reduced(context)
+            ? _onDragUpdate
+            : null,
+        onVerticalDragEnd: dragEnabled ? _onDragEnd : null,
+        child: AnimatedBuilder(
+          animation: _dragY,
+          builder: (context, child) {
+            final dy = _dragY.value;
+            final k = (dy / 220).clamp(0.0, 1.0);
+            return Transform.translate(
+              offset: Offset(0, dy),
+              child: Transform.scale(
+                scale: 1 - 0.06 * k,
+                alignment: Alignment.topCenter,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28 * k),
+                  child: child,
+                ),
+              ),
+            );
+          },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: MouseRegion(
@@ -217,7 +285,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         curve: ByteMotion.gentle,
                         child: ValueListenableBuilder<double>(
                           valueListenable: _controlsTop,
-                          builder: (context, top, _) => FullBleedCover(item: it, controlsTop: top),
+                          builder: (context, top, _) => FullBleedCover(item: it, controlsTop: top,
+                                    hero: bleed),
                         ),
                       ),
                     ),
@@ -245,6 +314,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 ],
               );
             },
+                  ),
+                ),
           ),
           ),
         ),
@@ -312,12 +383,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   );
 
   Widget _phone(BuildContext context, Item it, {bool bleed = false}) {
-    return GestureDetector(
-      // swipe down anywhere outside the lists closes the player
-      onVerticalDragEnd: (d) {
-        if ((d.primaryVelocity ?? 0) > 700 && mode == PlayerMode.song) Navigator.pop(context);
-      },
-      child: Column(
+    return Column(
         children: [
           _foldingGrabber(context, caption: bleed),
           Expanded(
@@ -327,7 +393,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               child: switch (mode) {
                 // (the full-bleed cover sits behind, under the status bar)
                 PlayerMode.song when bleed => const SizedBox.expand(key: ValueKey('bleed')),
-                PlayerMode.song => _SongArt(key: const ValueKey('art'), item: it),
+                PlayerMode.song => _SongArt(key: const ValueKey('art'), item: it,
+                heroMode: _modeN),
                 PlayerMode.lyrics => Column(
                   key: const ValueKey('lyrics'),
                   children: [
@@ -342,7 +409,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                           child: idle ? const SizedBox(width: double.infinity) : child,
                         ),
                       ),
-                      child: _ModeHeader(item: it, lyrics: true),
+                      child: _ModeHeader(item: it, lyrics: true,
+                      heroMode: _modeN),
                     ),
                     const Expanded(child: _LyricsArea()),
                   ],
@@ -350,7 +418,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 PlayerMode.queue => Column(
                   key: const ValueKey('queue'),
                   children: [
-                    _ModeHeader(item: it),
+                    _ModeHeader(item: it, heroMode: _modeN),
                     const Expanded(child: _QueuePage()),
                   ],
                 ),
@@ -359,7 +427,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           ),
           KeyedSubtree(key: _controlsKey, child: _PlayerControls(item: it, mode: mode, onMode: _setMode)),
         ],
-      ),
     );
   }
 
@@ -376,11 +443,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       bottom: math.max(outer.padding.bottom, outer.viewPadding.bottom),
     );
     final g = posterGeometry(mq.size, pad);
-    return GestureDetector(
-      onVerticalDragEnd: (d) {
-        if ((d.primaryVelocity ?? 0) > 700) Navigator.pop(context);
-      },
-      child: Column(
+    return Column(
         children: [
           _grabber(context, caption: true),
           SizedBox(height: g.gap),
@@ -388,7 +451,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             child: KeyedSubtree(key: _controlsKey, child: _PlayerControls(item: it, mode: PlayerMode.song, onMode: _setMode, fill: true)),
           ),
         ],
-      ),
     );
   }
 
@@ -696,11 +758,41 @@ class _PlayerControls extends StatelessWidget {
   );
 }
 
+/// 4.0.3: 'np-art' Hero sirf tab jab player [when] mode mein ho.
+/// Mode switch par AnimatedSwitcher outgoing child ko kuch der
+/// tree mein rakhta hai; gate [mode] listenable sunta hai, isliye
+/// outgoing art ka Hero usi frame hat jata hai jis frame incoming
+/// ka lagta hai — duplicate tag kabhi nahi, exactly ek Hero hamesha.
+/// [mode] null (wide layout) = Hero hamesha.
+class _NpArtHero extends StatelessWidget {
+  final ValueListenable<PlayerMode>? mode;
+  final PlayerMode when;
+  final Widget child;
+  const _NpArtHero({required this.when, required this.child, this.mode});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = mode;
+    if (m == null) return Hero(tag: 'np-art', createRectTween: ByteMotion.heroRect, child: child);
+    return ListenableBuilder(
+      listenable: m,
+      builder: (context, _) => m.value == when
+          ? Hero(
+              tag: 'np-art',
+              createRectTween: ByteMotion.heroRect,
+              child: child,
+            )
+          : child,
+    );
+  }
+}
+
 /// Small cover + title + star + ⋯ (share while browsing lyrics), on top of lyrics and queue.
 class _ModeHeader extends StatelessWidget {
   final Item item;
   final bool lyrics;
-  const _ModeHeader({required this.item, this.lyrics = false});
+  final ValueListenable<PlayerMode>? heroMode;
+  const _ModeHeader({required this.item, this.lyrics = false, this.heroMode});
   @override
   Widget build(BuildContext context) {
     // 1.4.1 lyrics header like the reference: a tiny square cover, title and
@@ -710,7 +802,7 @@ class _ModeHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(lyrics ? 24 : 20, 4, lyrics ? 16 : 12, 4),
       child: Row(
         children: [
-          Hero(tag: 'np-art', createRectTween: ByteMotion.heroRect, child: Artwork(item.thumbAt(226), size: art, radius: lyrics ? 6 : 8)),
+          _NpArtHero(mode: heroMode, when: lyrics ? PlayerMode.lyrics : PlayerMode.queue, child: Artwork(item.thumbAt(226), size: art, radius: lyrics ? 6 : 8)),
           SizedBox(width: lyrics ? 11 : 12),
           Expanded(
             child: Column(
@@ -799,7 +891,15 @@ class FullBleedCover extends StatelessWidget {
 
   /// Top of the title/controls block on screen (0 = not measured yet).
   final double controlsTop;
-  const FullBleedCover({super.key, required this.item, this.controlsTop = 0});
+
+  /// 4.0.3: Hero sirf bleed (song) mode mein — lyrics/queue mein
+  /// _ModeHeader ka Hero hai, duplicate tag nahi hona chahiye.
+  /// Hero AnimatedSwitcher ke BAHAR hai: gaana badle toh switcher
+  /// ke andar purani+nayi cover crossfade hoti hain, par Hero ek
+  /// hi rehta hai (andar hota toh dono covers ke Hero ek saath
+  /// tree mein hote — duplicate 'np-art').
+  final bool hero;
+  const FullBleedCover({super.key, required this.item, this.controlsTop = 0, this.hero = true});
 
   /// The cover's height for a screen [size]: a square as wide as the screen,
   /// from the very top, like the reference player (1.3.1 stretched it down to
@@ -812,13 +912,7 @@ class FullBleedCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final h = heightFor(size, controlsTop);
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedSwitcher(
-        duration: ByteMotion.dur(context, ByteMotion.art),
-        transitionBuilder: ByteMotion.artSwitch,
-        child: ShaderMask(
-          key: ValueKey(item.id),
+    final cover = ShaderMask(
           shaderCallback: (r) => const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -843,8 +937,37 @@ class FullBleedCover extends StatelessWidget {
               ),
             ),
           ),
-        ),
-        ),
+        );
+    final switcher = AnimatedSwitcher(
+      duration: ByteMotion.dur(context, ByteMotion.art),
+      transitionBuilder: ByteMotion.artSwitch,
+      child: KeyedSubtree(key: ValueKey(item.id), child: cover),
+    );
+    return IgnorePointer(
+      child: RepaintBoundary(
+        // 4.0.3: full-bleed cover bhi Hero 'np-art' — mini player se
+        // udkar badi cover bane, radius flight mein 8->0 lerp.
+        // Hero switcher ke bahar (upar [hero] doc dekho); mode
+        // badle toh hero prop usi frame flip hota hai, switcher ke
+        // outgoing cover par koi dusra Hero nahi banta.
+        child: hero
+            ? Hero(
+                tag: 'np-art',
+                createRectTween: ByteMotion.heroRect,
+                flightShuttleBuilder: (ctx, anim, dir, fromCtx, toCtx) =>
+                    AnimatedBuilder(
+                      animation: anim,
+                      child: (toCtx.widget as Hero).child,
+                      builder: (context, child) => ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          8 * (1 - anim.value.clamp(0.0, 1.0)),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                child: switcher,
+              )
+            : switcher,
       ),
     );
   }
@@ -903,7 +1026,10 @@ class _CoverDriftState extends State<CoverDrift> with SingleTickerProviderStateM
 /// The big cover: full-bleed (Full-screen cover art) or a rounded square.
 class _SongArt extends StatelessWidget {
   final Item item;
-  const _SongArt({super.key, required this.item});
+
+  /// Phone par mode gate (_NpArtHero); wide par null = Hero hamesha.
+  final ValueListenable<PlayerMode>? heroMode;
+  const _SongArt({super.key, required this.item, this.heroMode});
   @override
   Widget build(BuildContext context) {
     final full = Services.i.settings.fullScreenCover;
@@ -922,9 +1048,11 @@ class _SongArt extends StatelessWidget {
                 scale: playing || full ? 1 : 0.88,
                 duration: ByteMotion.dur(context, ByteMotion.art),
                 curve: ByteMotion.snappy,
-                child: Hero(
-                  tag: 'np-art',
-                  createRectTween: ByteMotion.heroRect,
+                // Hero switcher ke bahar + mode gate: gaana badle ya
+                // mode badle, 'np-art' Hero exactly ek hi rehta hai.
+                child: _NpArtHero(
+                  mode: heroMode,
+                  when: PlayerMode.song,
                   child: AnimatedSwitcher(
                     duration: ByteMotion.dur(context, ByteMotion.art),
                     transitionBuilder: ByteMotion.artSwitch,
@@ -981,42 +1109,23 @@ class _Segments extends StatelessWidget {
       NpTab.lyrics => 'Lyrics',
       NpTab.queue => 'Up next',
     };
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: LiquidGlass(
-        radius: BorderRadius.circular(22),
-        dark: true,
-        child: Container(
-        padding: const EdgeInsets.all(3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+    // 4.0.3: SegmentedPill ka spring lens (jelly stretch) dark glass
+    // par — pehle har segment alag AnimatedContainer se kudta tha.
+    return Center(
+      child: SizedBox(
+        width: options.length * 92.0,
+      child: SegmentedPill(
+        labels: [
             for (final o in options)
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onChanged(o);
-                },
-                child: AnimatedContainer(
-                  duration: ByteMotion.dur(context, ByteMotion.tab),
-                  curve: ByteMotion.snappy,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: value == o ? Colors.white.withValues(alpha: 0.9) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: AnimatedScale(
-                    scale: value == o && !ByteMotion.reduced(context) ? 1.06 : 1,
-                    duration: ByteMotion.dur(context, ByteMotion.tab),
-                    curve: ByteMotion.bouncy,
-                    child: Text(
-                    label(o),
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: value == o ? Colors.black : Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+                    label(o)],
+                      index: options.indexOf(value).clamp(0, options.length - 1),
+          dark: true,
+          onChanged: (i
+                    )=>
+                  onChanged(
+                options[
+              i
+          ]
         ),
       ),
       ),
@@ -1125,7 +1234,16 @@ class _TitleRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
+          // 4.0.3: gaana badle toh title/artist slide+fade se aaye.
+          child: AnimatedSwitcher(
+            duration: ByteMotion.dur(context, ByteMotion.content),
+            transitionBuilder: ByteMotion.titleSwitch,
+            layoutBuilder: (cur, prev) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [...prev, ?cur],
+            ),
           child: Column(
+              key: ValueKey(item.id),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Marquee(
@@ -1148,6 +1266,7 @@ class _TitleRow extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           ),
         ),
         const SizedBox(width: 12),

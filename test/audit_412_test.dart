@@ -21,26 +21,26 @@ import 'helpers.dart';
 String src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
 
 void main() {
-  test('version 4.0.2 hai, pubspec 4.0.2+402, credit Apurba Laskar', () {
-    expect(Brand.version, '4.0.2');
+  test('version 4.0.3 hai, pubspec 4.0.3+403, credit Apurba Laskar', () {
+    expect(Brand.version, '4.0.3');
     expect(Brand.owner, 'Apurba Laskar');
-    expect(src('pubspec.yaml'), contains('version: 4.0.2+402'));
+    expect(src('pubspec.yaml'), contains('version: 4.0.3+403'));
   });
 
   group('noise: stacked gain hard ceiling', () {
-    test('Punchy default waisa hi: boost +6, bass +4.5 proportional, input 6', () {
+    test('Punchy default naram (4.0.3): boost +4.5, bass +2.475, input 4.5', () {
       final lab = AudioLab()..openForTest({});
-      expect(lab.loudBoost, 6);
-      expect(lab.loudBassDb, 4.5);
-      expect(lab.nativeConfig()['inputGain'], 6);
+      expect(lab.loudBoost, 4.5);
+      expect(lab.loudBassDb, closeTo(2.475, 0.001));
+      expect(lab.nativeConfig()['inputGain'], 4.5);
       expect(lab.nativeConfig()['limiterThreshold'], -3.0);
       expect(lab.nativeConfig()['limiterRatio'], 20.0);
     });
 
-    test('Max/manual boost par net peak +12 se upar nahi (pehle +15..18)', () {
+    test('Max/manual boost par net peak +8 se upar nahi (4.0.3)', () {
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
       final c = lab.nativeConfig();
-      expect(c['inputGain'], closeTo(6, 0.05), reason: 'boost9+bass6, hard ceiling 12');
+      expect(c['inputGain'], closeTo(4.5, 0.05), reason: 'boost7+bass3.5, hard ceiling 8');
       expect((c['inputGain'] as num) + lab.stackedPeakDb(),
           lessThanOrEqualTo(AudioLab.stackedHardCeilingDb + 0.01));
       lab.loudBoost = 12;
@@ -48,17 +48,18 @@ void main() {
       expect((c2['inputGain'] as num) + lab.stackedPeakDb(),
           lessThanOrEqualTo(AudioLab.stackedHardCeilingDb + 0.01),
           reason: 'slider max par bhi net ceiling');
-      expect(lab.loudBassDb, 6, reason: 'bass proportional cap waisa hi');
+      expect(lab.loudBassDb, 3.5, reason: 'bass cap 3.5, slider cap 9');
     });
 
-    test('MBC halka: Punchy ratio 2.5 threshold -10 (pehle 3.5/-18 pumping)', () {
+    test('MBC halka: Punchy ratio 1.6 threshold -6.4 knee 12 (4.0.3)', () {
       final lab = AudioLab()..openForTest({});
       final c = lab.nativeConfig();
-      expect(c['ratio'], 2.5);
-      expect(c['threshold'], -10.0);
+      expect(c['ratio'], closeTo(1.6, 0.001));
+      expect(c['threshold'], closeTo( -6.4, 0.001));
+      expect(c['knee'], 12.0);
       lab.loudMode = LoudMode.max;
-      expect(lab.nativeConfig()['ratio'], closeTo(2.95, 0.01));
-      expect(lab.nativeConfig()['threshold'], closeTo(-11.5, 0.01));
+      expect(lab.nativeConfig()['ratio'], closeTo(1.9, 0.01));
+      expect(lab.nativeConfig()['threshold'], closeTo(-7.6, 0.01));
     });
 
     test('subsonic taper: 18Hz zero, 36Hz poora, cut untouched', () {
@@ -71,30 +72,30 @@ void main() {
       final gains = (lab.nativeConfig()['gains'] as List).cast<num>();
       // Sabse neeche band taper, 100Hz ke aas-paas bass poora.
       expect(gains.first, lessThan(2.5));
-      expect(gains.reduce((a, b) => a > b ? a : b), greaterThan(4.0));
+      expect(gains.reduce((a, b) => a > b ? a : b), greaterThan(2.0));
     });
 
     test('spatial gentler: default Wide width/haas/room/8D sab kam', () {
       final lab = AudioLab()..openForTest({});
       final p = lab.spatialParams;
-      expect(p.width, closeTo(1.26, 0.01), reason: 'pehle 1.32, side hiss kam');
+      expect(p.width, closeTo(1.18, 0.01), reason: '4.0.3 coeff 0.45, side hiss kam');
       expect(p.haasMs, closeTo(0.04, 0.001), reason: 'comb notch upar');
       expect(p.room, 0);
       lab.spatialMode = SpatialMode.concert;
       expect(lab.spatialParams.room, lessThan(0.11), reason: 'pehle 0.143');
       lab.spatialMode = SpatialMode.eightD;
-      expect(lab.spatialParams.rotateDepth, closeTo(0.64, 0.01),
+      expect(lab.spatialParams.rotateDepth, closeTo(0.52, 0.01),
           reason: 'pehle 0.76, ek side peak kam');
     });
 
-    test('reverb wet level 0 mB se upar kabhi nahi', () {
+    test('reverb wet -12dB, reflections -18dB se upar kabhi nahi (4.0.3)', () {
       final lab = AudioLab()..openForTest({});
       lab.reverbOn = true;
       lab.setRv('mix', 1);
       lab.setRv('wet', 1);
       final r = AudioLab.reverbNative(lab.nativeConfig());
-      expect(r['reverbLevel']!, lessThanOrEqualTo(0));
-      expect(r['reflectionsLevel']!, lessThanOrEqualTo(0));
+      expect(r['reverbLevel']!, lessThanOrEqualTo(-1200));
+      expect(r['reflectionsLevel']!, lessThanOrEqualTo(-1800));
       expect(lab.nativeConfig()['limiterOn'], isTrue,
           reason: 'reverb akele par bhi limiter guard');
     });
@@ -105,9 +106,9 @@ void main() {
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
       final b = IosSoundBackend();
       await b.apply(lab, lab.nativeConfig());
-      expect(b.lastEq?['boostDb'], 8);
-      expect(b.lastEq?['preampDb'], closeTo(-2.0, 0.05),
-          reason: 'guard total 6 = preamp -2 + boost 8, net bass samet 12');
+      expect(b.lastEq?['boostDb'], 6);
+      expect(b.lastEq?['preampDb'], closeTo(-3.0, 0.05),
+          reason: 'guard total 3 = preamp -3 + boost 6, net bass samet 6.5 (cascade margin)');
       // Manual preamp +6 Punchy: pehle preamp 6 + boost 6 + bass 4.5
       // = net 16.5; ab preamp 0, net 10.5.
       final lab2 = AudioLab()..openForTest({});
@@ -116,28 +117,29 @@ void main() {
       lab2.preamp = 6;
       final b2 = IosSoundBackend();
       await b2.apply(lab2, lab2.nativeConfig());
-      expect(b2.lastEq?['preampDb'], closeTo(0.0, 0.05));
-      expect(b2.lastEq?['boostDb'], 6);
+      expect(b2.lastEq?['preampDb'], closeTo(-1.475, 0.05));
+      expect(b2.lastEq?['boostDb'], 4.5);
     });
 
-    test('web Max preamp 6 (net 12), Punchy preamp 6 waisa hi', () async {
+    test('web Max preamp 3, Punchy preamp ~3.03 (cascade margin)', () async {
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
       lab.loudOn = true;
       final backend = WebSoundBackend();
       await backend.apply(lab, lab.nativeConfig());
-      expect(backend.lastEq?['preampDb'], closeTo(6, 0.05));
+      expect(backend.lastEq?['preampDb'], closeTo(3, 0.05));
       final lab2 = AudioLab()..openForTest({});
       lab2.loudOn = true;
       await backend.apply(lab2, lab2.nativeConfig());
-      expect(backend.lastEq?['preampDb'], closeTo(6, 0.05), reason: 'Punchy loudness waisi');
+      expect(backend.lastEq?['preampDb'], closeTo(3.025, 0.05), reason: 'Punchy net 7 - margin 1.5 - bass 2.475');
     });
 
-    test('Windows ceiling +1 dB (112.2), headroom fill waisa hi', () {
-      expect(ByteDesktopAudio.volumeCeiling, 112.2);
-      expect(ByteDesktopAudio.boostedVolume(1, 6), closeTo(112.2, 0.5),
+    test('Windows ceiling 84.1 (4.0.3 -1.5dB)', () {
+      expect(ByteDesktopAudio.volumeCeiling, 84.1);
+      expect(ByteDesktopAudio.boostedVolume(1, 6), closeTo(84.1, 0.5),
           reason: 'pehle 141 (+3dB) bina limiter hard clip karta tha');
-      expect(ByteDesktopAudio.boostedVolume(0.5, 6), closeTo(99.8, 0.5),
+      expect(ByteDesktopAudio.boostedVolume(0.5, 6), closeTo(84.1, 0.5),
           reason: 'loud gaana poora boost, reference level');
+      // 4.0.3 fix: ceiling sirf boost>0 par; loudness OFF par poora 100.
       expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
     });
 
@@ -147,10 +149,10 @@ void main() {
       expect(g, contains('highpass=f=25'));
       expect(g.indexOf('highpass'), lessThan(g.indexOf('lowshelf')));
       expect(g, contains('lowshelf=f=100'));
-      expect(g, contains('g=4.50'), reason: 'bass proportional waisa hi');
+      expect(g, contains('g=2.48'), reason: 'bass 55% proportional');
       expect(g, contains('acompressor='));
       expect(g, contains('attack=20:release=250'));
-      expect(g, contains('alimiter=limit=0.71:attack=5:release=200'));
+      expect(g, contains('alimiter=limit=0.71:attack=2:release=200'));
       expect(g.indexOf('lowshelf'), lessThan(g.indexOf('alimiter')));
     });
 
@@ -159,8 +161,8 @@ void main() {
           'packages/just_audio/android/src/main/java/com/ryanheise/just_audio/ByteFxCore.java');
       expect(core, contains('softCeil'),
           reason: 'spatial peaks 16-bit hard clip se pehle naram');
-      expect(core, contains('0.24f * fb'), reason: 'room feedback kam');
-      expect(core, contains('1.26f'), reason: '8D ek side peak kam');
+      expect(core, contains('0.18f * fb'), reason: 'room feedback 0.18');
+      expect(core, contains('norm = 1.0f'), reason: '8D norm 1.0');
       final kt = src(
           'android/app/src/main/kotlin/com/apurbalaskar/byteapp/ByteAudioLab.kt');
       expect(kt, contains('20f, 250f'), reason: 'MBC attack/release naram');
@@ -169,7 +171,7 @@ void main() {
       expect(html, contains("hp.type = 'highpass'"));
       expect(html, contains('1.41'), reason: 'biquad overlap kam');
       expect(html, contains('lim.release.value = 0.2'));
-      expect(html, contains('roomFb.gain.value = 0.24'));
+      expect(html, contains('roomFb.gain.value = 0.18'));
       final m = src('ios/Runner/ByteEQ.m');
       expect(m, contains('softClipf'), reason: 'hard clamp nahi');
       expect(m, contains('int limOn = eqRun;'),

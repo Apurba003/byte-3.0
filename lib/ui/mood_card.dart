@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/models.dart';
 import '../services.dart';
+import 'motion.dart';
 import 'style.dart';
 import 'widgets.dart';
 
@@ -74,13 +75,21 @@ class MoodCard extends StatefulWidget {
 
 class _MoodCardState extends State<MoodCard> {
   String? url;
+  bool _shown = false;
   @override
   void initState() {
     super.initState();
     url = MoodArt.cached(widget.mood.params);
+    _shown = url != null;
     if (url == null) {
       MoodArt.load(widget.mood.params).then((u) {
-        if (mounted && u != null) setState(() => url = u);
+        if (!mounted || u == null) return;
+        setState(() => url = u);
+        // 4.0.3 fade fix: pehle opacity hamesha 1 thi, art achanak
+        // pop karta tha. Ab pehle frame 0, phir fade in.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _shown = true);
+        });
       });
     }
   }
@@ -110,8 +119,9 @@ class _MoodCardState extends State<MoodCard> {
                     bottom: 0,
                     right: 0,
                     child: AnimatedOpacity(
-                      opacity: 1,
-                      duration: const Duration(milliseconds: 300),
+                      opacity: _shown ? 1 : 0,
+                      duration: ByteMotion.dur(context, ByteMotion.content),
+                      curve: ByteMotion.fade,
                       child: ColorFiltered(
                         colorFilter: ColorFilter.mode(base.withValues(alpha: 0.55), BlendMode.color),
                         child: Image(image: provider, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),

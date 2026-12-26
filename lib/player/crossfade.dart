@@ -23,10 +23,19 @@ class CrossfadePlan {
   /// Audio Lab → Transition → Blend style "Straight": a linear fade.
   static bool linear = false;
 
+  /// 4.0.3 (noise): overlap mein dono deck ka sum 1 se upar na jaye —
+  /// equal-power beech mein 0.707+0.707=1.414 (+3 dB) limiter ko
+  /// phadta tha. Scale 1/max(1, out+in): kinare waisi hi, beech
+  /// mein dono aadhe, sum hamesha <= 1.
+  static (double, double) normalized(double outV, double inV) {
+    final s = 1 / max(1.0, outV + inV);
+    return (outV * s, inV * s);
+  }
+
   static (double, double) volumes(double t) {
     final x = t.clamp(0.0, 1.0);
-    if (linear) return (1 - x, x);
-    return (cos(x * pi / 2), sin(x * pi / 2));
+    if (linear) return normalized(1 - x, x);
+    return normalized(cos(x * pi / 2), sin(x * pi / 2));
   }
 }
 
@@ -47,8 +56,11 @@ double sleepFadeVolume(int remainingMs, {int fadeMs = 10000}) {
 /// capped player-volume boost on Windows.) Unknown loudness is treated
 /// as reference level.
 double normalisationGain(double? loudnessDb) {
-  final db = loudnessDb ?? 0;
-  return pow(10, (-db) / 20).toDouble().clamp(0.18, 1.0);
+  // 4.0.3: loudness pata na ho toh reference maan kar full 1.0 nahi —
+  // asal mein loud gaana boost+bass ke saath phat-ta tha. Unknown =
+  // 0.71 (-3 dB), figure aate hi asal gain ramp se lagta hai.
+  if (loudnessDb == null) return 0.71;
+  return pow(10, (-loudnessDb) / 20).toDouble().clamp(0.18, 1.0);
 }
 
 /// 4.0 MixIt transition styles (Byte © 2026 Apurba Laskar; feature feel
@@ -62,15 +74,27 @@ class MixStyleMath {
   static (double, double) volumes(MixStyle style, double t) {
     final x = t.clamp(0.0, 1.0).toDouble();
     final (o, i) = CrossfadePlan.volumes(x);
-    return switch (style) {
+    final (outV, inV) = switch (style) {
       MixStyle.crossfade || MixStyle.lowPass || MixStyle.tapeStop || MixStyle.loFi => (o, i),
       // Echo tail: outgoing teen ghate hue echo bumps mein khatam ho,
       // incoming normal crossfade se aaye.
       MixStyle.echoTail => ((1 - x) * (0.72 + 0.28 * cos(x * pi * 6)) * (1 - x * x * 0.35), i),
-      // Stutter gate: outgoing beat par kat-kat ke band ho (8 gate),
-      // aakhri gate ke baad saaf khatam.
-      MixStyle.stutterGate => ((x >= 0.92 || (x * 8) % 1 > 0.55) ? 0.0 : o, i),
+      // Stutter gate (4.0.3): hard katne ki jagah raised-cosine kinare
+      // — achanak 0/1 volume click/pop deta tha. Gate khula hisa
+      // 0..0.55, kinare 0.12 chaade naram.
+      MixStyle.stutterGate => (o * _gate(x), i),
     };
+    return CrossfadePlan.normalized(outV, inV);
+  }
+
+  static double _gate(double x) {
+    if (x >= 0.92) return 0;
+    final p = (x * 8) % 1;
+    double rc(double u) => 0.5 - 0.5 * cos(pi * u.clamp(0.0, 1.0));
+    if (p < 0.12) return rc(p / 0.12);
+    if (p <= 0.43) return 1;
+    if (p < 0.55) return 1 - rc((p - 0.43) / 0.12);
+    return 0;
   }
 
   /// (outgoing, incoming) low-cut amount 0..1 (deck EQ se muffle).

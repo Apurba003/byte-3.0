@@ -122,7 +122,7 @@ class ByteAudioLab(messenger: BinaryMessenger) {
                     dp.enabled = dpOn
                     for (i in 0 until minOf(bands, cut.size, gains.size)) {
                         // 4.0.2: band gain defence clamp (Dart guard ke upar dusri suraksha).
-                        dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, cut[i], gains[i].coerceIn(-12f, 12f)))
+                        dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, cut[i], gains[i].coerceIn(-9f, 9f))) // 4.0.3 band cap +-9
                     }
                     dp.setInputGainAllChannelsTo(d("inputGain").toFloat().coerceIn(-15f, 9f))
                     // 4.0.2 (noise): MBC attack 10->20 ms, release 200->250 ms —
@@ -130,7 +130,7 @@ class ByteAudioLab(messenger: BinaryMessenger) {
                     // pumping deti thi. Makeup/post gain 0 hi hai (quiet hisse
                     // boost se zyada nahi uthte), expander band hai (hiss gate
                     // pumping nahi). Threshold/ratio Dart se naram aata hai.
-                    val mbc = DynamicsProcessing.MbcBand(b("mbcOn"), 20000f, 20f, 250f, d("ratio", 1.0).toFloat().coerceIn(1f, 8f), d("threshold", 0.0).toFloat().coerceIn(-30f, 0f), 6f, -90f, 1f, 0f, 0f)
+                    val mbc = DynamicsProcessing.MbcBand(b("mbcOn"), 20000f, 20f, 250f, d("ratio", 1.0).toFloat().coerceIn(1f, 8f), d("threshold", 0.0).toFloat().coerceIn(-30f, 0f), d("knee", 12.0).toFloat().coerceIn(0f, 24f), -90f, 1f, 0f, 0f) // 4.0.3 knee 12
                     dp.setMbcBandAllChannelsTo(0, mbc)
                     // Limiter: attack 0.5 ms peak guard waisa hi, release
                     // 120->200 ms (gain-riding distortion/pumping kam),

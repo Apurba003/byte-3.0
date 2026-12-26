@@ -38,7 +38,7 @@ class ShelfView extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             itemCount: shelf.items.length,
             separatorBuilder: (_, _) => const SizedBox(width: 4),
-            itemBuilder: (c, i) => ItemCard(item: shelf.items[i], scope: '${shelf.title}#$i'),
+            itemBuilder: (c, i) => ItemCard(item: shelf.items[i], scope: '${shelf.title}#$i', entranceIndex: i),
           ),
         ),
       ],
@@ -152,7 +152,7 @@ class _MoreScreenState extends State<_MoreScreen> {
             sliver: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 190, mainAxisExtent: 240),
               itemCount: its.length,
-              itemBuilder: (c, i) => LayoutBuilder(builder: (c, cons) => ItemCard(item: its[i], width: cons.maxWidth, scope: 'grid#$i')),
+              itemBuilder: (c, i) => LayoutBuilder(builder: (c, cons) => ItemCard(item: its[i], width: cons.maxWidth, scope: 'grid#$i', entranceIndex: i)),
             ),
           ),
       ],

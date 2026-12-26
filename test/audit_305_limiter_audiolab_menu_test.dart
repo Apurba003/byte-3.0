@@ -27,7 +27,7 @@ void main() {
   test('web JS limiter threshold -3, attack tez', () {
     final html = File('web/index.html').readAsStringSync();
     expect(html, contains('lim.threshold.value = -3'));
-    expect(html, contains('lim.attack.value = 0.001'));
+    expect(html, contains('lim.attack.value = 0.0003')); // 4.0.3 attack 0.3ms
   });
 
   test('Android limiter config se threshold/ratio leta hai', () {
@@ -36,11 +36,11 @@ void main() {
     expect(kt, contains('d("limiterRatio", 20.0)'));
   });
 
-  test('Windows boost ceiling: volume 141 se upar nahi (+3 dB cap)', () {
-    expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(112.2, 0.5), reason: 'no limiter Windows par, +1 dB ceiling hi guard hai (4.0.2)');
-    expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(112.2, 0.5));
-    expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: '4.0 headroom-aware, ceiling 112 (4.0.2)');
-    expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
+  test('Windows boost ceiling: volume 84.1 se upar nahi (4.0.3)', () {
+    expect(ByteDesktopAudio.boostedVolume(1, 4), closeTo(84.1, 0.5), reason: 'no limiter Windows par, ceiling 84.1 hi guard hai');
+    expect(ByteDesktopAudio.boostedVolume(1, 12), closeTo(84.1, 0.5));
+    expect(ByteDesktopAudio.boostedVolume(0.5, 4), closeTo(79.2, 0.5), reason: 'headroom par poora boost');
+    expect(ByteDesktopAudio.boostedVolume(1, 0), closeTo(84.1, 0.5));
   });
 
   test('player 3 dots menu mein Audio Lab row hai', () {

@@ -134,15 +134,16 @@ class WebStreamFallback {
     unawaited(urlFor(it, q).then((_) {}, onError: (_) {}));
   }
 
-  /// The link at [q], else the nearest quality at or above it, else the
-  /// best there is (2.0.4 QA: the fallback used to take the map's first
-  /// entry — the LOWEST quality — when the asked one was missing).
+  /// The link at [q], else the nearest quality AT OR BELOW it, else
+  /// (kuch neeche na ho tabhi) upar wala. 4.0.3: pehle at-or-above
+  /// tha — downgrade par 160 maanga, 160 missing toh 320 wapas aa
+  /// jaata tha aur ruk-ruk repeat hota tha.
   static String? pickLink(Map<String, String> links, AudioQuality q) {
-    for (var i = q.index; i < AudioQuality.values.length; i++) {
+    for (var i = q.index; i >= 0; i--) {
       final hit = links[AudioQuality.values[i].name];
       if (hit != null) return hit;
     }
-    for (var i = q.index - 1; i >= 0; i--) {
+    for (var i = q.index + 1; i < AudioQuality.values.length; i++) {
       final hit = links[AudioQuality.values[i].name];
       if (hit != null) return hit;
     }

@@ -62,7 +62,7 @@ void main() {
       lab.spatialMode = SpatialMode.threeD;
       lab.spatialStrength = s;
       final p = lab.spatialParams;
-      final want = -10 * math.log((1 + p.width * p.width) / 2) / math.ln10;
+      final want = -10 * math.log((1 + p.width * p.width) / 2) / math.ln10 - 1.0; // 4.0.3 extra -1dB margin
       expect(p.compDb, closeTo(want, 0.01));
     }
   });

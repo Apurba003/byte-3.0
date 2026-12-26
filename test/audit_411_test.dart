@@ -32,41 +32,41 @@ class _RealHttpOverrides extends HttpOverrides {}
 
 void main() {
   group('loudness max-safe, bass proportional, limiter guard sab platform', () {
-    test('Max mode +9 dB, comp zyada, bass cap +6, limiter -3/20', () {
+    test('Max mode +7 dB, comp 0.45, bass cap +3.5, limiter -3/20', () {
       final lab = AudioLab()..openForTest({});
-      expect(lab.loudBoost, 6, reason: 'default Punchy waisa hi (speaker safe)');
-      expect(lab.loudBassDb, 4.5, reason: 'bass boost ke 75% proportional');
+      expect(lab.loudBoost, 4.5, reason: '4.0.3 default Punchy naram');
+      expect(lab.loudBassDb, closeTo(2.475, 0.001), reason: 'bass boost ke 55% proportional');
       lab.loudMode = LoudMode.max;
-      expect(lab.loudBoost, 9);
-      expect(lab.loudComp, 0.65);
-      expect(lab.loudBassDb, 6, reason: 'bass proportional, cap +6');
+      expect(lab.loudBoost, 7);
+      expect(lab.loudComp, 0.45);
+      expect(lab.loudBassDb, 3.5, reason: 'bass proportional, cap +3.5');
       final c = lab.nativeConfig();
-      expect(c['inputGain'], closeTo(6, 0.05), reason: '4.0.2 hard net ceiling +12: Max boost9+bass6, input 6');
+      expect(c['inputGain'], closeTo(4.5, 0.05), reason: '4.0.3 hard ceiling +8: Max boost7+bass3.5, input 4.5');
       expect(c['limiterOn'], isTrue);
       expect(c['limiterThreshold'], -3.0);
       expect(c['limiterRatio'], 20.0);
       lab.loudBoost = 4;
-      expect(lab.loudBassDb, 3, reason: 'boost ghata toh bass bhi proportional ghata');
+      expect(lab.loudBassDb, closeTo(2.2, 0.001), reason: 'boost 4 -> bass 55% = 2.2');
     });
 
     test('Linux mpv: bass shelf compressor/limiter se pehle, limit 0.71', () {
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
       final g = mpvFilterGraph(lab);
       expect(g, contains('lowshelf=f=100'));
-      expect(g, contains('g=6.00'));
+      expect(g, contains('g=3.50'));
       expect(g.indexOf('lowshelf'), lessThan(g.indexOf('alimiter')));
       expect(g, contains('alimiter=limit=0.71'));
     });
 
-    test('web: boost max-safe cap +8, bass gains mein, limiter JS mein', () async {
+    test('web: boost cap +6, bass gains mein, limiter JS mein', () async {
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
       lab.loudOn = true; // explicit: web graph route kare
       final backend = WebSoundBackend();
       await backend.apply(lab, lab.nativeConfig());
-      expect(backend.lastEq?['preampDb'], closeTo(6, 0.05),
-          reason: '4.0.2 hard net ceiling +12: web boost8+bass6, preamp 6');
+      expect(backend.lastEq?['preampDb'], closeTo(3, 0.05),
+          reason: '4.0.3 hard ceiling +8 - cascade 1.5: web boost6+bass3.5, preamp 3');
       final gains = (backend.lastEq?['gains'] as List).cast<double>();
-      expect(gains.first, greaterThan(3), reason: 'bass shelf low band par');
+      expect(gains.first, greaterThan(1.5), reason: 'bass shelf low band par');
       final html = File('web/index.html').readAsStringSync().replaceAll('\r\n', '\n');
       expect(html, contains('lim.threshold.value = -3'));
       expect(html, contains('lim.ratio.value = 20'));
@@ -76,13 +76,13 @@ void main() {
       expect(SoundCaps.ios.loudness, isTrue, reason: 'iPhone loudness dummy nahi');
       expect(SoundCaps.ios.skippedIn({'ldOn': true}), isNot(contains('loudness')));
       final lab = AudioLab()..openForTest({})..loudMode = LoudMode.max;
-      expect(IosSoundBackend.boostFor(lab), 8, reason: 'tap boost max-safe cap +8');
+      expect(IosSoundBackend.boostFor(lab), 6, reason: 'tap boost cap +6');
       final gains = IosSoundBackend.gainsFor(lab);
-      expect(gains.first, greaterThan(3), reason: 'proportional bass tap gains mein');
+      expect(gains.first, greaterThan(1.5), reason: 'proportional bass tap gains mein');
       final b = IosSoundBackend();
       await b.apply(lab, lab.nativeConfig());
       expect(b.lastEq?['enabled'], isTrue);
-      expect(b.lastEq?['boostDb'], 8);
+      expect(b.lastEq?['boostDb'], 6);
       expect(b.lastEq?['preampDb'], isNotNull, reason: 'explicit preamp, bass auto-preamp se na kate');
       lab.loudOn = false;
       lab.eqOn = false;
@@ -96,12 +96,14 @@ void main() {
       expect(m, contains('boostGain'));
     });
 
-    test('Windows: headroom par poora boost, ceiling 112 kabhi paar nahi', () {
-      expect(ByteDesktopAudio.boostedVolume(1, 9), closeTo(112.2, 0.5),
+    test('Windows: ceiling 84.1 kabhi paar nahi (4.0.3 -1.5dB)', () {
+      expect(ByteDesktopAudio.boostedVolume(1, 9), closeTo(84.1, 0.5),
           reason: 'reference gaana ceiling par, limiter nahi toh yahi guard');
-      expect(ByteDesktopAudio.boostedVolume(0.5, 6), closeTo(99.8, 0.5),
-          reason: 'loud gaana (normalisation 0.5) poora +6 boost = reference level');
-      expect(ByteDesktopAudio.boostedVolume(0.25, 8), closeTo(62.8, 0.5));
+      expect(ByteDesktopAudio.boostedVolume(0.5, 6), closeTo(84.1, 0.5),
+          reason: 'loud gaana +6 boost bhi ceiling 84.1 se upar nahi');
+      expect(ByteDesktopAudio.boostedVolume(0.25, 8), closeTo(49.9, 0.5),
+        reason: 'boost cap +6: 0.25*100*2 = 50');
+      // 4.0.3 fix: ceiling sirf boost>0 par; loudness OFF par poora 100.
       expect(ByteDesktopAudio.boostedVolume(1, 0), 100);
       expect(ByteDesktopAudio.boostedVolume(0, 8), 0);
     });

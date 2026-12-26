@@ -59,59 +59,87 @@ class ChunkedHttpSource extends StreamAudioSource {
   }
 
   /// The bytes [from]..[to] (exclusive), fetched piece by piece.
-  Stream<List<int>> pieces(int from, int to) async* {
-    final http = clientFactory()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      var at = from;
-      while (at < to) {
-        final last = (at + chunk).clamp(at, to) - 1;
-        var attempt = 0;
-        while (true) {
-          attempt++;
-          var got = 0;
-          try {
-            final req = await http.getUrl(url);
-            if (userAgent != null) req.headers.set(HttpHeaders.userAgentHeader, userAgent!);
-            req.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-$last');
-            final res = await req.close().timeout(const Duration(seconds: 15));
-            if (res.statusCode != 206 && res.statusCode != 200) {
-              await res.drain<void>().catchError((_) {});
-              // Refused: a fresh link is needed, retrying this one won't help.
-              throw StreamRefused(res.statusCode);
-            }
-            // A server that ignores the range sends the whole file: skip ahead.
-            var skip = res.statusCode == 200 ? at : 0;
-            await for (final data in res.timeout(const Duration(seconds: 20))) {
-              var d = data;
-              if (skip > 0) {
-                if (d.length <= skip) {
-                  skip -= d.length;
-                  continue;
-                }
-                d = d.sublist(skip);
-                skip = 0;
+  /// 4.0.3 (ruk-ruk): producer consumer se ek piece aage tak prefetch
+  /// karta hai (buffered bytes > chunk ho toh rukta hai), taaki piece
+  /// boundary par player ko network ka wait na karna pade. Sirf 206
+  /// accepted hai — 200 (range ignore) matlab server poori file bhej
+  /// raha hai, use skip/drain karne mein bandwidth aur samay dono
+  /// barbaad; refusal par fresh link / plain fallback aata hai.
+  Stream<List<int>> pieces(int from, int to) {
+    final http = clientFactory()..connectionTimeout = const Duration(seconds: 7);
+    var cancelled = false;
+    var buffered = 0;
+    late StreamController<List<int>> ctl;
+    Future<void> produce() async {
+      try {
+        var at = from;
+        while (at < to && !cancelled) {
+          // Ek piece se zyada aage mat bhago (memory/bandwidth), par
+          // agla piece pehle se laakar rakho — boundary par gap nahi.
+          while (buffered > chunk && !cancelled) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          if (cancelled) return;
+          final last = (at + chunk).clamp(at, to) - 1;
+          var attempt = 0;
+          while (true) {
+            attempt++;
+            var got = 0;
+            try {
+              final req = await http.getUrl(url);
+              if (userAgent != null) req.headers.set(HttpHeaders.userAgentHeader, userAgent!);
+              req.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-$last');
+              final res = await req.close().timeout(const Duration(seconds: 8));
+              if (res.statusCode != 206) {
+                // 200 samet har non-206 refusal: drain NAHI (poori file
+                // kheenchna ruk-ruk ki jad tha), connection band karo.
+                unawaited(res.listen((_) {}, onError: (_) {}).cancel());
+                throw StreamRefused(res.statusCode);
               }
-              final room = last + 1 - (at + got);
-              if (room <= 0) break;
-              if (d.length > room) d = d.sublist(0, room);
-              got += d.length;
-              yield d;
+              await for (final data in res.timeout(const Duration(seconds: 7))) {
+                if (cancelled) return;
+                var d = data;
+                final room = last + 1 - (at + got);
+                if (room <= 0) break;
+                if (d.length > room) d = d.sublist(0, room);
+                got += d.length;
+                buffered += d.length;
+                ctl.add(d);
+              }
+              at += got;
+              if (got == 0) throw const SocketException('empty piece');
+              break;
+            } on StreamRefused {
+              rethrow;
+            } catch (_) {
+              at += got; // keep what arrived
+              if (cancelled) return;
+              if (attempt >= tries) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 300 * attempt));
             }
-            at += got;
-            if (got == 0) throw const SocketException('empty piece');
-            break; // this piece done (or partly: the loop asks for the rest)
-          } on StreamRefused {
-            rethrow;
-          } catch (_) {
-            at += got; // keep what arrived
-            if (attempt >= tries) rethrow;
-            await Future<void>.delayed(Duration(milliseconds: 300 * attempt));
           }
         }
+        if (!cancelled) await ctl.close();
+      } catch (e, st) {
+        if (!cancelled) ctl.addError(e, st);
+        if (!cancelled) await ctl.close();
+      } finally {
+        http.close(force: true);
       }
-    } finally {
-      http.close(force: true);
     }
+
+    ctl = StreamController<List<int>>(
+      onListen: () => unawaited(produce()),
+      onCancel: () {
+        cancelled = true;
+        http.close(force: true);
+      },
+    );
+    // Consumer jitna padhe, buffered utna ghate — prefetch gate isi se.
+    return ctl.stream.map((d) {
+      buffered -= d.length;
+      return d;
+    });
   }
 }
 
@@ -138,12 +166,18 @@ Future<int?> probeContentLength(Uri url, {String? userAgent}) async {
     req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
     final res = await req.close().timeout(const Duration(seconds: 6));
     final cr = res.headers.value(HttpHeaders.contentRangeHeader);
-    await res.drain<void>().catchError((_) {});
-    if (res.statusCode == 206 && cr != null) {
+    // 4.0.3: sirf 206 accepted. 200 aaye toh drain NAHI — poori file
+    // kheench kar probe karna hi ruk-ruk tha; abort karke plain URI
+    // fallback (finally mein force close).
+    if (res.statusCode != 206) {
+      unawaited(res.listen((_) {}, onError: (_) {}).cancel());
+      return null;
+    }
+    unawaited(res.listen((_) {}, onError: (_) {}).cancel());
+    if (cr != null) {
       final m = RegExp(r'/(\d+)$').firstMatch(cr.trim());
       if (m != null) return int.parse(m.group(1)!);
     }
-    if (res.statusCode == 200 && res.contentLength > 0) return res.contentLength;
     return null;
   } catch (_) {
     return null;

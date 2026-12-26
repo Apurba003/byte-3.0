@@ -9,25 +9,25 @@ import 'package:byte/audiolab/audio_lab.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Android loudness: default Punchy +6 dB, comp strong, limiter guard', () {
+  test('Android loudness: default Punchy +4.5 dB, comp 0.3, limiter guard (4.0.3)', () {
     final lab = AudioLab()..openForTest({});
     expect(lab.loudOn, isTrue);
-    expect(lab.loudBoost, 6, reason: 'Android par +4 kam pad raha tha');
-    expect(lab.loudComp, 0.5);
+    expect(lab.loudBoost, 4.5, reason: '4.0.3 phatna band, naram default');
+    expect(lab.loudComp, 0.3);
     final c = lab.nativeConfig();
-    expect(c['inputGain'], 6);
+    expect(c['inputGain'], 4.5);
     expect(c['limiterOn'], isTrue);
     expect(c['limiterThreshold'], -3.0, reason: 'speaker phatna guard wahi strong');
     expect(c['limiterRatio'], 20.0);
-    expect(c['ratio'], 2.5); // 4.0.2: MBC halka, pumping/distortion kam
-    expect(c['threshold'], -10.0); // 4.0.2: threshold upar, poori mix duck nahi
-    expect(lab.loudBassDb, 4.5, reason: 'bass loudness ke saath proportional');
+    expect(c['ratio'], closeTo(1.6, 0.001)); // 4.0.3 MBC aur halka
+    expect(c['threshold'], closeTo(-6.4, 0.001)); // 4.0.3 threshold upar
+    expect(lab.loudBassDb, closeTo(2.475, 0.001), reason: 'bass 55% proportional');
   });
 
   test('purana stored Punchy default (+4) ek baar upgrade, custom nahi chheda', () {
     final old = AudioLab()..openForTest({'ldMode': 1, 'ldBoost': 4.0, 'ldComp': 0.35});
-    expect(old.loudBoost, 6);
-    expect(old.loudComp, 0.5);
+    expect(old.loudBoost, 4.5, reason: '307 upgrade phir 403 safe default');
+    expect(old.loudComp, 0.3);
     final custom = AudioLab()..openForTest({'ldMode': 1, 'ldBoost': 3.0, 'ldComp': 0.35});
     expect(custom.loudBoost, 3.0, reason: 'user ki apni setting nahi badli');
   });

@@ -65,7 +65,7 @@ void main() {
       expect(lab.preset, isNull, reason: 'edited = custom');
       final i = lab.nodes.indexWhere((n) => n.f == 3000);
       lab.setNode(i, lab.nodes[i].copyWith(g: 40, f: 99999));
-      expect(lab.nodes.last.g, 15);
+      expect(lab.nodes.last.g, 12.0); // 4.0.3 node cap 12
       expect(lab.nodes.last.f, 20000);
       lab.removeNode(lab.nodes.length - 1);
       expect(lab.nodes.length, 10);
@@ -83,16 +83,16 @@ void main() {
       final c = lab.nativeConfig();
       // EQ off par bhi loudness ka bass shelf gains mein hai (3.0.2);
       // dono off hon tabhi flat.
-      expect((c['gains'] as List).first as double, greaterThan(1)); // 4.0.2 subsonic taper
+      expect((c['gains'] as List).first as double, greaterThan(0.5)); // subsonic taper + naram bass
       lab.loudOn = false;
       expect((lab.nativeConfig()['gains'] as List).every((g) => g == 0), isTrue);
       lab.loudOn = true;
       // Loudness is on by default (3.0.1): its +4 dB boost is the input gain.
-      expect(c['inputGain'], 6);
+      expect(c['inputGain'], 4.5);
       lab.eqOn = true;
       final c2 = lab.nativeConfig();
-      expect((c2['gains'] as List).first as double, greaterThan(2)); // 4.0.2 subsonic taper
-      expect(c2['inputGain'] as double, lessThan(6), reason: 'auto preamp pulls it down');
+      expect((c2['gains'] as List).first as double, greaterThan(1)); // subsonic taper
+      expect(c2['inputGain'] as double, lessThan(4.5), reason: 'auto preamp pulls it down');
       expect(c2['limiterOn'], isTrue);
     });
 
@@ -101,8 +101,8 @@ void main() {
       lab.loudMode = LoudMode.night;
       final c = lab.nativeConfig();
       expect(c['mbcOn'], isTrue);
-      expect(c['inputGain'], 5.0);
-      expect(c['ratio'] as double, closeTo(3.1, 0.01)); // 4.0.2 MBC halka, pumping kam
+      expect(c['inputGain'], 4.0); // 4.0.3 Night +4
+      expect(c['ratio'] as double, closeTo(2.2, 0.01)); // 4.0.3 MBC halka: 1+0.6*2
       expect(c['limiterOn'], isTrue);
     });
 
@@ -113,7 +113,7 @@ void main() {
         final r = AudioLab.reverbNative(lab.nativeConfig());
         expect(r['decayTime']!, inInclusiveRange(100, 20000));
         expect(r['roomLevel']!, inInclusiveRange(-9000, 0));
-        expect(r['reverbLevel']!, inInclusiveRange(-9000, 2000));
+        expect(r['reverbLevel']!, inInclusiveRange(-9000, -1200)); // 4.0.3 wet clamp -12dB
         expect(r['decayHFRatio']!, inInclusiveRange(100, 2000));
       }
       lab.applyReverbPreset(ReverbPreset.room);
@@ -158,8 +158,9 @@ void main() {
     test('blend style "Straight" is a linear fade; default is equal power', () {
       CrossfadePlan.linear = false;
       final (o, i) = CrossfadePlan.volumes(0.5);
-      expect(o, closeTo(0.7071, 1e-3));
-      expect(i, closeTo(0.7071, 1e-3));
+      expect(o, closeTo(0.5, 1e-3)); // 4.0.3 sum normalization
+      expect(i, closeTo(0.5, 1e-3));
+      expect(o + i, lessThanOrEqualTo(1.0001));
       CrossfadePlan.linear = true;
       expect(CrossfadePlan.volumes(0.5), (0.5, 0.5));
       CrossfadePlan.linear = false;

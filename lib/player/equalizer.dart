@@ -58,7 +58,7 @@ class ByteEqualizer extends ChangeNotifier {
       : ios = ios ?? (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS),
         web = web ?? kIsWeb {
     if (this.ios || this.web) {
-      bands = [for (final f in iosBands) EqBandInfo(f, -12, 12)];
+      bands = [for (final f in iosBands) EqBandInfo(f, -9, 9)]; // 4.0.3 classic cap +-9
       apply();
     }
   }
@@ -136,11 +136,16 @@ class ByteEqualizer extends ChangeNotifier {
       await eq.setEnabled(settings.eqEnabled || cut > 0);
       final p = await eq.parameters;
       final g = settings.eqEnabled ? gains : List<double>.filled(p.bands.length, 0);
+      // 4.0.3 (noise): Android classic EQ ko bhi headroom compensation
+      // (iOS/web preamp jaisa) — AndroidEqualizer mein preamp nahi
+      // hai, isliye sab band sabse bade boost jitna neeche khisakao:
+      // shape waisa hi, peak 0 dB se upar nahi. Pehle +6 band
+      // AudioLab boost/bass ke upar stack hokar phat-ta tha.
+      final headroom = g.fold(0.0, (a, x) => x > a ? x : a).clamp(0.0, 9.0).toDouble();
       for (var i = 0; i < p.bands.length && i < g.length; i++) {
-        final v = g[i] + lowCutDb(p.bands[i].centerFrequency, cut);
-        // 4.0.2: classic band cap ±12 — AudioLab boost/bass ke upar
-        // device max (+15) stack hokar limiter ko phadta tha.
-        await p.bands[i].setGain(v.clamp(p.minDecibels.clamp(-12.0, 12.0), p.maxDecibels.clamp(-12.0, 12.0)).toDouble());
+        final v = g[i] - headroom + lowCutDb(p.bands[i].centerFrequency, cut);
+        // 4.0.3: classic band cap ±9 (pehle ±12).
+        await p.bands[i].setGain(v.clamp(p.minDecibels.clamp(-9.0, 9.0), p.maxDecibels.clamp(-9.0, 9.0)).toDouble());
       }
     } catch (_) {}
   }
@@ -156,9 +161,10 @@ class ByteEqualizer extends ChangeNotifier {
       // tha, +6 band cascade limiter mein ghus kar distort karta tha.
       final maxGain = gains.fold(0.0, (a, g) => g > a ? g : a);
       final preampDb = settings.eqEnabled ? -maxGain : 0.0;
-      final call = <String, Object>{'enabled': settings.eqEnabled, 'freqs': iosBands, 'gains': gains, 'preampDb': preampDb};
+      final capped = [for (final x in gains) x.clamp(-9.0, 9.0).toDouble()]; // 4.0.3 band cap +-9
+      final call = <String, Object>{'enabled': settings.eqEnabled, 'freqs': iosBands, 'gains': capped, 'preampDb': preampDb};
       lastWebCall = call;
-      WebEqBridge.setEq(enabled: settings.eqEnabled, freqs: iosBands, gains: gains, preampDb: preampDb);
+      WebEqBridge.setEq(enabled: settings.eqEnabled, freqs: iosBands, gains: capped, preampDb: preampDb);
     }
     // 1.4.5: while the Audio Lab equalizer is on it owns the iPhone tap.
     if (ios && !(IosSoundBackend.labOwnsEq && !settings.eqEnabled)) {
@@ -168,7 +174,7 @@ class ByteEqualizer extends ChangeNotifier {
       // boostDb na bheja jaye).
       final bass = IosSoundBackend.loudBassGains;
       final merged = [
-        for (var i = 0; i < gains.length; i++) (gains[i] + (i < bass.length ? bass[i] : 0)).clamp(-12.0, 12.0).toDouble(),
+        for (var i = 0; i < gains.length; i++) (gains[i] + (i < bass.length ? bass[i] : 0)).clamp(-9.0, 9.0).toDouble(), // 4.0.3 cap +-9
       ];
       // 4.0.2 (noise): classic ka extra boost (merged - lab bass)
       // preamp se kate, lab ka guarded preamp/boost waisa rahe —
@@ -176,12 +182,12 @@ class ByteEqualizer extends ChangeNotifier {
       // hokar net ceiling paar kar sakta tha.
       final maxMerged = merged.fold(0.0, (a, g) => g > a ? g : a);
       final maxBass = bass.fold(0.0, (a, g) => g > a ? g : a);
-      final extra = (maxMerged - maxBass).clamp(0.0, 12.0).toDouble();
+      final extra = (maxMerged - maxBass).clamp(0.0, 9.0).toDouble();
       final call = <String, Object>{
         'enabled': settings.eqEnabled || bass.any((g) => g.abs() > 0.01),
         'freqs': iosBands,
         'gains': merged,
-        'preampDb': IosSoundBackend.labPreampDb - extra,
+        'preampDb': IosSoundBackend.labPreampDb - extra - 1.5, // 4.0.3 cascade margin -1.5 dB
       };
       lastIosCall = call;
       try {

@@ -31,13 +31,13 @@ class ByteMotion {
 
   // ── Spring curves ──────────────────────────────────────────────────────
   /// Bina overshoot ke naram settle: pages, sheets, badi surfaces.
-  static const gentle = SpringCurve(zeta: 0.92, omega: 9);
+  static const gentle = SpringCurve(zeta: 0.92, omega: 5.0); // 4.0.3 Auris feel: dheere, bhaari settle
 
   /// Tez settle, ~2% overshoot: tab pill, player khulna, segmented.
-  static const snappy = SpringCurve(zeta: 0.78, omega: 11);
+  static const snappy = SpringCurve(zeta: 0.78, omega: 5.9); // 4.0.3
 
   /// ~12% overshoot wala spring: press-release, icon pop, dialog.
-  static const bouncy = SpringCurve(zeta: 0.55, omega: 10);
+  static const bouncy = SpringCurve(zeta: 0.55, omega: 7.0); // 4.0.3
 
   /// Opacity ke liye (overshoot opacity ko 1 se upar le jata, isliye fade
   /// hamesha is clamped-feel curve se).
@@ -61,7 +61,7 @@ class ByteMotion {
   /// [staggerStep] peeche — scroll mein aane wale rows instant (jank nahi).
   static const staggerStep = Duration(milliseconds: 30);
   static const staggerRow = Duration(milliseconds: 340);
-  static const staggerCap = 12;
+  static const staggerCap = 8; // 4.0.3 cap 8
 
   /// Reduce animation ON hai kya (setting ya system dono).
   static bool reduced(BuildContext context) => MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -119,8 +119,10 @@ class ByteMotion {
         return FadeTransition(
           opacity: AlwaysStoppedAnimation((fade.transform(t) * (1 - 0.35 * back)).clamp(0.0, 1.0)),
           child: ScaleTransition(
-            scale: AlwaysStoppedAnimation((0.98 + 0.02 * spring) * (1 - 0.02 * back)),
-            child: SlideTransition(position: AlwaysStoppedAnimation(Offset(0.045 * (1 - spring) - 0.03 * back, 0)), child: child),
+            // 4.0.3: slide 0.045->0.09, scale 0.965 se — page asal mein
+            // aata hua lage, sirf fade nahi (transform/opacity hi).
+            scale: AlwaysStoppedAnimation((0.965 + 0.035 * spring) * (1 - 0.035 * back)),
+            child: SlideTransition(position: AlwaysStoppedAnimation(Offset(0.09 * (1 - spring) - 0.045 * back, 0)), child: child),
           ),
         );
       },
@@ -140,9 +142,11 @@ class ByteMotion {
         return FadeTransition(
           opacity: AlwaysStoppedAnimation(fade.transform(t).clamp(0.0, 1.0)),
           child: ScaleTransition(
-            scale: AlwaysStoppedAnimation(0.92 + 0.08 * spring),
+            // 4.0.3: slide 0.20, scale 0.94 se — mini se full player
+            // bada hokar khule (Auris jaisa), transform/opacity hi.
+            scale: AlwaysStoppedAnimation(0.94 + 0.06 * spring),
             alignment: Alignment.bottomCenter,
-            child: SlideTransition(position: AlwaysStoppedAnimation(Offset(0, 0.14 * (1 - spring))), child: child),
+            child: SlideTransition(position: AlwaysStoppedAnimation(Offset(0, 0.20 * (1 - spring))), child: child),
           ),
         );
       },
@@ -160,9 +164,28 @@ class ByteMotion {
       child: child,
       builder: (context, child) {
         final t = animation.value.clamp(0.0, 1.0);
+        // 4.0.3: scale 0.96 + slide 6px — content badalna dikhai de.
         return Opacity(
           opacity: fade.transform(t).clamp(0.0, 1.0),
-          child: Transform.scale(scale: 0.98 + 0.02 * gentle.transform(t), child: child),
+          child: Transform.translate(
+            offset: Offset(0, 6 * (1 - gentle.transform(t))),
+            child: Transform.scale(scale: 0.96 + 0.04 * gentle.transform(t), child: child),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Title/artist song change: slide + fade (4.0.3).
+  static Widget titleSwitch(Widget child, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final t = animation.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: fade.transform(t).clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset(14 * (1 - gentle.transform(t)), 0), child: child),
         );
       },
     );
@@ -240,21 +263,30 @@ class TabTransition extends StatefulWidget {
 }
 
 class _TabTransitionState extends State<TabTransition> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController.unbounded(vsync: this, value: 1);
+  late final AnimationController _c = AnimationController.unbounded(vsync: this, value: 0);
+
+  @override
+  void initState() {
+    super.initState();
+    // Lazy tab pehli baar active hi banta hai — wahi se spring in,
+    // warna pehli visit par pop aata tha jabki purana fade out hota.
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) {
+          ByteMotion.springTo(_c, 1, spring: ByteMotion.springGentle, reduce: ByteMotion.reduced(context));
+        }
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(covariant TabTransition old) {
     super.didUpdateWidget(old);
-    if (widget.active && !old.active) {
-      if (ByteMotion.reduced(context)) {
-        _c.stop();
-        _c.value = 1;
-      } else {
-        // Beech animation mein wapas aaya toh wahi se velocity ke saath
-        // aage; settle ho chuka tha toh shuru se spring.
-        if (_c.value >= 1) _c.value = 0;
-        ByteMotion.springTo(_c, 1, spring: ByteMotion.springGentle);
-      }
+    if (widget.active != old.active) {
+      // 4.0.3 tab crossfade: aane wala fade/scale/slide in, jaane
+      // wala bhi fade/scale/slide out (Stack mein dono dikhte hain
+      // jab tak settle na ho). Velocity bani rehti hai.
+      ByteMotion.springTo(_c, widget.active ? 1 : 0, spring: ByteMotion.springGentle, reduce: ByteMotion.reduced(context));
     }
   }
 
@@ -270,13 +302,22 @@ class _TabTransitionState extends State<TabTransition> with SingleTickerProvider
       animation: _c,
       child: widget.child,
       builder: (context, child) {
-        if (_c.value >= 1 && !_c.isAnimating) return child!;
-        final t = _c.value;
-        return Opacity(
-          opacity: ByteMotion.fade.transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0),
-          child: Transform.scale(
-            scale: 0.98 + 0.02 * t,
-            child: FractionalTranslation(translation: Offset(0.035 * widget.direction * (1 - t), 0), child: child),
+        final t = _c.value.clamp(0.0, 1.0);
+        if (!widget.active && t <= 0.001 && !_c.isAnimating) {
+          // Settle ho gaya: tree mein rakho (state/keep-alive) par
+          // paint/hit-test band.
+          return Offstage(offstage: true, child: child);
+        }
+        if (widget.active && t >= 1 && !_c.isAnimating) return child!;
+        final dir = widget.active ? widget.direction : -widget.direction;
+        return IgnorePointer(
+          ignoring: !widget.active,
+          child: Opacity(
+            opacity: ByteMotion.fade.transform(t).clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: 0.965 + 0.035 * t,
+              child: FractionalTranslation(translation: Offset(0.045 * dir * (1 - t), 0), child: child),
+            ),
           ),
         );
       },
@@ -475,6 +516,7 @@ class PressScale extends StatefulWidget {
 
 class _PressScaleState extends State<PressScale> {
   bool _down = false;
+  Offset? _downAt;
   void _set(bool v) {
     if (v != _down && mounted) setState(() => _down = v);
   }
@@ -482,7 +524,16 @@ class _PressScaleState extends State<PressScale> {
   @override
   Widget build(BuildContext context) {
     return Listener(
-      onPointerDown: (_) => _set(true),
+      onPointerDown: (e) {
+        _downAt = e.position;
+        _set(true);
+      },
+      // 4.0.3: ungli 18px se zyada khisak jaye (scroll shuru) toh
+      // press cancel — card daba hua atka na rahe.
+      onPointerMove: (e) {
+        final at = _downAt;
+        if (at != null && (e.position - at).distance > 18) _set(false);
+      },
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: SpringScale(pressed: _down, scale: widget.scale, child: widget.child),

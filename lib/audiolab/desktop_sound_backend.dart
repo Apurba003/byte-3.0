@@ -19,8 +19,9 @@ class DesktopSoundBackend extends SoundBackend {
   /// silenced the song there), so on Windows EQ/reverb/etc. show as not
   /// available; speed and pitch still work (the player's own).
   /// 3.0.1: Loudness works on Windows too — not through filters, through
-  /// the player's own volume above 100% (boost capped +8 dB, aur asal
-  /// volume par +3 dB ceiling guard — package ka boostedVolume), so
+  /// the player's own volume above 100% (boost capped +6 dB, aur boost
+  /// on ho toh asal volume par 84.1 (-1.5 dB) ceiling guard, boost 0
+  /// par poora 100 — package ka boostedVolume), so
   /// the song can never go silent from a rejected filter chain.
   @override
   SoundCaps get caps => !ByteDesktopAudio.available

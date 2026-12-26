@@ -280,7 +280,7 @@ class IosSoundBackend extends SoundBackend {
         ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
                 EqMath.curveDb(lab.correctionNodes, f) +
                 (lab.loudBassDb > 0 ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
-            .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+            .clamp(-AudioLab.cascadeBandCapDb, AudioLab.cascadeBandCapDb) // 4.0.3 band cap +-9
             .toDouble(),
         f,
       ),
@@ -310,7 +310,7 @@ class IosSoundBackend extends SoundBackend {
       // par net peak ceiling se boost jitna upar ja sakta tha
       // (double-count). Ab guard total (boost samet) hai, preamp
       // usi mein se boost ghata kar bheja jata hai.
-      labPreampDb = lab.guardedInputGainDb(boostDb: boostFor(lab)) - boostFor(lab);
+      labPreampDb = lab.guardedInputGainDb(boostDb: boostFor(lab), cascadeMarginDb: AudioLab.cascadeMarginDb) - boostFor(lab); // 4.0.3 cascade margin -1.5
       lastEq = {
         'enabled': true,
         'freqs': bands,
@@ -372,7 +372,7 @@ class WebSoundBackend extends SoundBackend {
         ((lab.eqOn ? EqMath.curveDb(lab.nodes, f) : 0) +
                 EqMath.curveDb(lab.correctionNodes, f) +
                 (lab.loudOnExplicit ? EqMath.nodeDb(lab.loudBassNode, f) : 0))
-            .clamp(-AudioLab.stackedBandCapDb, AudioLab.stackedBandCapDb)
+            .clamp(-AudioLab.cascadeBandCapDb, AudioLab.cascadeBandCapDb) // 4.0.3 band cap +-9
             .toDouble(),
         f,
       ),
@@ -413,6 +413,7 @@ class WebSoundBackend extends SoundBackend {
       final preamp = lab.guardedInputGainDb(
         boostDb: loud ? lab.loudBoost.clamp(0.0, AudioLab.guardedBoostCapDb).toDouble() : 0,
         includeBass: loud,
+        cascadeMarginDb: AudioLab.cascadeMarginDb, // 4.0.3 -1.5 dB
       );
       lastEq = {'enabled': true, 'freqs': bands, 'gains': gains, 'preampDb': preamp, 'spWidth': sp?.width ?? 1};
       WebEqBridge.setEq(enabled: true, freqs: bands, gains: gains, preampDb: preamp);

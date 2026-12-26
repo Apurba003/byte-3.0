@@ -264,8 +264,11 @@ void main() {
       final pl = planTransition(outDurationMs: 200000, out: a, inn: track(), inDurationMs: 200000, seconds: 8, mode: AutomixMode.smart);
       expect(pl.outFadesItself, isTrue);
       expect(pl.fadeMs, inInclusiveRange(8000, 12000));
-      final (outMid, _) = pl.volumes(0.5);
-      expect(outMid, 1.0);
+      final (outMid, inMid) = pl.volumes(0.5);
+      // 4.0.3 sum normalization: outgoing apni fade rakhta hai par
+      // overlap sum <= 1, isliye dono scale hote hain (1/1.866).
+      expect(outMid, closeTo(0.54, 0.01));
+      expect(outMid + inMid, lessThanOrEqualTo(1.0001));
     });
 
     test('short songs (< 30 s) get short blends', () {

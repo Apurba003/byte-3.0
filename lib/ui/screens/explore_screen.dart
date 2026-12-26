@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../services.dart';
 import '../mood_card.dart';
+import '../motion.dart';
 import '../nav.dart';
 import '../page.dart';
 import '../shelves.dart';
@@ -63,13 +64,17 @@ class _ExploreScreenState extends State<ExploreScreen> with AutomaticKeepAliveCl
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 1.72),
               delegate: SliverChildBuilderDelegate(
-                (c, i) => all == null
-                    ? const MoodSkeleton()
-                    : MoodCard(
-                        key: ValueKey(all[i].params),
-                        mood: all[i],
-                        onTap: () => pushPage(context, all[i].params == '_podcasts' ? const PodcastsScreen() : MoodScreen(mood: all[i])),
-                      ),
+                (c, i) => AnimatedSwitcher(
+                      duration: ByteMotion.dur(c, ByteMotion.content),
+                      transitionBuilder: ByteMotion.contentSwitch,
+                      child: all == null
+                          ? const MoodSkeleton(key: ValueKey('skel'))
+                          : MoodCard(
+                              key: ValueKey(all[i].params),
+                              mood: all[i],
+                              onTap: () => pushPage(context, all[i].params == '_podcasts' ? const PodcastsScreen() : MoodScreen(mood: all[i])),
+                            ),
+                    ),
                 childCount: all?.length ?? 12,
               ),
             ),

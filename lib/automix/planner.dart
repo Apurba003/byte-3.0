@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../player/crossfade.dart' show CrossfadePlan;
 import 'analysis.dart';
 
 /// Automix style. Smart = beat-matched, tempo-nudged, loudness-matched blend
@@ -55,7 +56,9 @@ class TransitionPlan {
   /// Volumes (outgoing, incoming) at [t] 0..1 through the overlap, before gains.
   (double, double) volumes(double t) {
     final x = t.clamp(0.0, 1.0);
-    if (!isSmart) return (cos(x * pi / 2), sin(x * pi / 2));
+    // 4.0.3: overlap sum <= 1 (CrossfadePlan.normalized) — smart
+    // blend mein dono deck full par judkar +6 dB tak ja sakte the.
+    if (!isSmart) return CrossfadePlan.normalized(cos(x * pi / 2), sin(x * pi / 2));
     final inV = sin(min(1.0, x / 0.75) * pi / 2);
     final double outV;
     if (outFadesItself) {
@@ -63,7 +66,7 @@ class TransitionPlan {
     } else {
       outV = x < 0.25 ? 1.0 : cos((x - 0.25) / 0.75 * pi / 2);
     }
-    return (outV, inV);
+    return CrossfadePlan.normalized(outV, inV);
   }
 
   /// How much bass is cut (outgoing, incoming), 0 = none, 1 = full cut.

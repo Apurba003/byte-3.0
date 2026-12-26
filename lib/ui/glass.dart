@@ -366,7 +366,10 @@ class LiquidGlass extends StatelessWidget {
       builder: (context, _) {
         final level = glassLevel();
         final isDark = dark ?? Theme.of(context).brightness == Brightness.dark;
-        final base = baseTint(dark: isDark, strong: strong || lite || moving, level: level);
+        // 4.0.3 tint pop fix: moving par sirf sigma 0 hota hai, tint
+        // waisa hi — pehle moving khatam hote hi tint alpha badal kar
+        // pop karta tha.
+        final base = baseTint(dark: isDark, strong: strong || lite, level: level);
         final color = tint == null
             ? base
             : (level == 0 ? Color.alphaBlend(tint!.withValues(alpha: 1), base) : Color.alphaBlend(tint!, base));
@@ -521,12 +524,17 @@ class GlassSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = this.dark ?? Theme.of(context).brightness == Brightness.dark;
+    // 4.0.3: AnimatedBuilder child cache (sheet content har frame
+    // rebuild nahi) + lite glass (hilti badi surface par live blur
+    // nahi, tint/sheen/edge waisa hi).
     return AnimatedBuilder(
       animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
-      builder: (context, _) => LiquidGlass(
+      child: child,
+      builder: (context, cached) => LiquidGlass(
       key: const ValueKey('glass-sheet'),
       radius: const BorderRadius.vertical(top: Radius.circular(26)),
       strong: true,
+      lite: true,
       dark: dark,
       tint: tint,
       moving: routeMoving(context),
@@ -534,7 +542,7 @@ class GlassSheetFrame extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.only(top: handle ? 22 : 8),
-            child: child,
+            child: cached,
           ),
           if (handle)
             Positioned(
@@ -591,7 +599,8 @@ class GlassDialogShell extends StatelessWidget {
     insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
     child: AnimatedBuilder(
       animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
-      builder: (context, _) => LiquidGlass(radius: BorderRadius.circular(radius), strong: true, dark: dark, shadow: true, moving: routeMoving(context), child: child),
+      child: child,
+      builder: (context, cached) => LiquidGlass(radius: BorderRadius.circular(radius), strong: true, lite: true, dark: dark, shadow: true, moving: routeMoving(context), child: cached!),
     ),
   );
 }
@@ -619,13 +628,8 @@ class GlassDialog extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 420),
         child: AnimatedBuilder(
           animation: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
-          builder: (context, _) => LiquidGlass(
-          key: const ValueKey('glass-dialog'),
-          radius: BorderRadius.circular(28),
-          strong: true,
-          dark: dark,
-          shadow: true,
-          moving: routeMoving(context),
+          // 4.0.3 child cache: dialog content animation frame par
+          // rebuild nahi hota, sirf glass shell banta hai.
           child: Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 14, 10),
             child: Column(
@@ -658,6 +662,15 @@ class GlassDialog extends StatelessWidget {
               ],
             ),
           ),
+          builder: (context, cached) => LiquidGlass(
+            key: const ValueKey('glass-dialog'),
+            radius: BorderRadius.circular(28),
+            strong: true,
+            lite: true,
+            dark: dark,
+            shadow: true,
+            moving: routeMoving(context),
+            child: cached!,
           ),
         ),
       ),

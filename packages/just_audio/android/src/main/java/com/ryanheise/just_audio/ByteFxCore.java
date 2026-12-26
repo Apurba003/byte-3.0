@@ -82,9 +82,12 @@ public final class ByteFxCore {
      * peaks ko naram rakhta hai; neutral/mono/balance path untouched.
      */
     static float softCeil(float x) {
+        // 4.0.3: knee 0.85->0.92, asymptote 0.97 — pehle normal peaks
+        // bhi soft-clip hokar harmonic noise banate the; ab sirf asal
+        // overshoot naram hota hai, 1.0 se neeche pakka.
         float a = Math.abs(x);
-        if (a <= 0.85f) return x;
-        float y = 0.85f + 0.14f * (float) Math.tanh((a - 0.85f) / 0.14f);
+        if (a <= 0.92f) return x;
+        float y = 0.92f + 0.05f * (float) Math.tanh((a - 0.92f) / 0.05f);
         return x < 0 ? -y : y;
     }
     static float targetGainR(Params p) { return p.balance < 0 ? 1f + p.balance : 1f; }
@@ -142,8 +145,8 @@ public final class ByteFxCore {
                     // build-up kam) aur dry compensation — pehle wet
                     // dry ke upar bina ghataaye judta tha, peaks
                     // 1.0 paar karke hard clip hote the.
-                    roomBuf[roomPos] = roomLp + 0.24f * fb;
-                    final float dry = 1f - 0.5f * cRoom;
+                    roomBuf[roomPos] = roomLp + 0.18f * fb; // 4.0.3 feedback 0.24->0.18
+                    final float dry = 1f - cRoom; // 4.0.3 room dry = 1-room, sum <= 1
                     nl = nl * dry + cRoom * roomBuf[(roomPos - roomTapL + 16384) & 16383];
                     nr = nr * dry + cRoom * fb;
                     roomPos = (roomPos + 1) & 16383;
@@ -163,7 +166,7 @@ public final class ByteFxCore {
                 final float pan = (float) Math.sin(rotatePhase) * depth; // -1..1
                 final float gl = (float) Math.sqrt(Math.max(0.02f, 0.5f * (1f - pan)));
                 final float gr = (float) Math.sqrt(Math.max(0.02f, 0.5f * (1f + pan)));
-                final float norm = 1.26f; // 4.0.2: pehle 1.4142 ek side ko +2.9 dB deta tha (clip); ab +1.5 dB max, soft ceiling guard
+                final float norm = 1.0f; // 4.0.3: 8D norm 1.26->1.0, ek side peak boost khatam
                 l *= gl * norm;
                 r *= gr * norm;
             }

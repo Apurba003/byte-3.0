@@ -726,7 +726,7 @@ class EqGraph extends StatefulWidget {
   static double xOf(double f, double w) => w * (math.log(f / EqMath.minF) / math.log(EqMath.maxF / EqMath.minF));
   static double fOf(double x, double w) => EqMath.minF * math.pow(EqMath.maxF / EqMath.minF, (x / w).clamp(0.0, 1.0)).toDouble();
   static double yOf(double g, double h) => h / 2 - g / 15 * (h / 2 - 12);
-  static double gOf(double y, double h) => ((h / 2 - y) / (h / 2 - 12) * 15).clamp(-15.0, 15.0);
+  static double gOf(double y, double h) => ((h / 2 - y) / (h / 2 - 12) * 15).clamp(-12.0, 12.0); // 4.0.3 node cap 12
 
   @override
   State<EqGraph> createState() => _EqGraphState();
@@ -953,7 +953,7 @@ class LabEffectsScreen extends StatelessWidget {
               },
               lab.loudOn && caps.loudness ? (m) => lab.loudMode = m : null,
             ),
-            _Slider('Boost', lab.loudBoost, 0, 12, _db, (v) => lab.loudBoost = (v * 2).roundToDouble() / 2, enabled: lab.loudOn),
+            _Slider('Boost', lab.loudBoost, 0, 9, _db, (v) => lab.loudBoost = (v * 2).roundToDouble() / 2, enabled: lab.loudOn),
             // 3.0.8 (Apu): bass alag se select — slider ghumaya toh manual,
             // mode select karne par wapas boost ke saath (auto).
             _Slider(

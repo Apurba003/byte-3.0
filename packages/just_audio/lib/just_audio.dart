@@ -3791,17 +3791,24 @@ _ProxyHandler _proxyHandlerForSource(StreamAudioSource source) {
       request.response.statusCode = 200;
     }
 
-    final completer = Completer<void>();
-    final subscription = stream.listen(request.response.add,
-        onError: (e, st) {}, onDone: completer.complete);
-
-    request.response.done.then((dynamic value) {
-      subscription.cancel();
-    });
-
-    await completer.future;
-
-    await request.response.close();
+    // 4.0.3 (ruk-ruk): addStream backpressure — pehle listen(add)
+    // bina ruke saare chunk response buffer mein daal deta tha
+    // (memory + player ko burst), aur stream error chup-chaap nigal
+    // jaata tha (player aadhi file par atka rehta tha). Ab bufferOutput
+    // band, har chunk flush, error par socket destroy taaki player
+    // turant fresh link maange.
+    request.response.bufferOutput = false;
+    try {
+      await request.response.addStream(stream);
+      await request.response.flush();
+      await request.response.close();
+    } catch (_) {
+      try {
+        final socket =
+            await request.response.detachSocket(writeHeaders: false);
+        socket.destroy();
+      } catch (_) {}
+    }
   }
 
   return handler;
